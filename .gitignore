@@ -1,0 +1,41 @@
+# Build results
+[Bb]in/
+[Oo]bj/
+**/[Pp]ublish/
+**/[Pp]ub[Tt]mp/
+
+# Visual Studio / VS Code local state
+.vs/
+.vscode/
+*.user
+*.suo
+*.rsuser
+*.userosscache
+*.sln.docstates
+
+# NuGet local packages and generated restore files
+packages/
+*.nupkg
+
+# Runtime / temporary files
+Files/Temp/
+Files/ExportTemp/
+ShpZipTmp/
+*.log
+
+# Generated SBOM / publish metadata
+sbom_API.json
+*.deps.json
+*.runtimeconfig.json
+Properties/PublishProfiles/
+
+# Local settings and secrets
+appsettings.json
+appsettings.*.json
+!appsettings.example.json
+LandConnection.json
+!LandConnection.example.json
+*.pfx
+*.p12
+*.pem
+*.key

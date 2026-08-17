@@ -1,0 +1,35 @@
+{
+  "LogFile": "Output_FM_FC.txt",
+  "ConnectionString": "Data Source=<SERVER>;Initial Catalog=<DATABASE>;uid=<USER>;pwd=<PASSWORD>;Application Name=FcmConnection;",
+  "BatchCount": 200,
+  "TargetCount": 0,
+  "IsGeometryValid": true,
+  "Source": {
+    "TableName": "FM_Target",
+    "SID": "SID",
+    "Geometry": "SHAPE97",
+    "Envelope": {
+      "Xmin": "XMIN97",
+      "Xmax": "XMAX97",
+      "Ymin": "YMIN97",
+      "Ymax": "YMAX97"
+    }
+  },
+  "Target": {
+    "TableName": "FMT_FORESTRY_OTHERLAND_GEO",
+    "SID": "SID",
+    "Geometry": "SHAPE97",
+    "Envelope": {
+      "Xmin": "XMIN97",
+      "Xmax": "XMAX97",
+      "Ymin": "YMIN97",
+      "Ymax": "YMAX97"
+    }
+  },
+  "Connection": {
+    "TableName": "FMT_FORESTRY_LAND",
+    "Output": "SID=0, CONNECTION_ID=Source.FC_ID, LAND_LIST_ID=Target.LAND_LIST_ID, FC_RATIO=RATIO, UPDATETIME=getdate()",
+    "Percentage": "",
+    "KeepGreater": ""
+  }
+}
