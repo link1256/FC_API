@@ -341,6 +341,7 @@ namespace Cadastral
             public string ver { get; set; }
             public string sec { get; set; }
             public string wkt { get; set; }
+            public string wkt97 { get; set; }
             public string epsg { get; set; }
         }
     }

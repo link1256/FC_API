@@ -1142,7 +1142,8 @@ namespace Cadastral.Bll.InfoOverView
                 if (!Directory.Exists(shapeFileFloder))
                     Directory.CreateDirectory(shapeFileFloder);
 
-                var shapeFilePath = Path.Combine(shapeFileFloder, filename + "_" + Now.ToString("yyyyMMdd"));
+                var yyyyMMdd = Now.ToString("yyyyMMdd");
+                var shapeFilePath = Path.Combine(shapeFileFloder, filename + "_" + yyyyMMdd);
                 if (!Directory.Exists(shapeFilePath))
                     Directory.CreateDirectory(shapeFilePath);
 
@@ -1152,7 +1153,7 @@ namespace Cadastral.Bll.InfoOverView
                 string nowtown = "";
                 foreach (InfoOverViewModel.FMLandAreaItem r in list)
                 {
-                    var geometry = wktReader.Read(r.wkt);
+                    var geometry = wktReader.Read(r.wkt97);
 
                     var attributesTable = new AttributesTable();
 
@@ -1191,7 +1192,7 @@ namespace Cadastral.Bll.InfoOverView
 
                     if ((count / 400000 >= 1 && nowtown != r.townname) || totalcount == list.Count)
                     {
-                        var name = "關聯範圍地籍_" + pagecount;
+                        var name = "關聯範圍地籍" + "_" + yyyyMMdd + "_" + pagecount;
                         // if (_postData.ShpName != null) name = _postData.ShpName + "_" + pagecount;
 
                         var shapeFileName = Path.Combine(shapeFilePath, name);

@@ -2501,10 +2501,12 @@ namespace Cadastral.Dao.InfoOverView
                     SELECT  [FM_AREA_SEARCH_LAND].[SID],  [FM_AREA_SEARCH_LAND].[PARTIAL],  [FM_AREA_SEARCH_LAND].[REMOVED], [FC_NOW_LAND_TEMP_84].[LAND_CODE], [FC_NOW_LAND_TEMP_84].[PM_NO], [FC_NOW_LAND_TEMP_84].[PC_NO],
                         [FC_NOW_LAND_TEMP_84].[SEC_C], [FC_NOW_LAND_TEMP_84].[SEC_C_SUB],  [FM_AREA_SEARCH_LAND].[FC_RATIO], [FC_NOW_LAND_TEMP_84].[COUNTY_C] as CountyName, [FC_NOW_LAND_TEMP_84].[TOWN_C] as TownName, [FC_NOW_LAND_TEMP_84].[LC_LASS_C] as LclassName, [FC_NOW_LAND_TEMP_84].[ZONING_C] as ZoningName,
                         [FC_NOW_LAND_TEMP_84].[MANAGER] as owner_manage, [FC_NOW_LAND_TEMP_84].[OWN] as owner_type, Convert(decimal(18,2),[FC_NOW_LAND_TEMP_84].[REG_AREA]) as REG_AREA, [FC_NOW_LAND_TEMP_84].[REG_DATE], [FC_NOW_LAND_TEMP_84].[O_VER], [FC_NOW_LAND_TEMP_84].[VER],
-                        [FC_NOW_LAND_TEMP_84].[SHAPE84].STAsText() as WKT, [FC_NOW_LAND_TEMP_84].[LAND_NUMBER], [FC_NOW_LAND_TEMP_84].[UNIT_CODE], [FC_NOW_LAND_TEMP_84].[SC_NO], [FC_NOW_LAND_TEMP_84].[EPSG], [FC_NOW_LAND_TEMP_84].[SID] as Nowid
+                        [FC_NOW_LAND_TEMP_84].[SHAPE84].STAsText() as WKT, [FC_NOW_LAND_TEMP_84].[LAND_NUMBER], [FC_NOW_LAND_TEMP_84].[UNIT_CODE], [FC_NOW_LAND_TEMP_84].[SC_NO], [FC_NOW_LAND_TEMP_84].[EPSG], [FC_NOW_LAND_TEMP_84].[SID] as Nowid,
+                        [FC_NOW_LAND_TEMP_97].[SHAPE97].STAsText() as WKT97
                     FROM [FM_AREA_SEARCH_GEO]
                     INNER JOIN [FM_AREA_SEARCH_LAND] on  [FM_AREA_SEARCH_LAND].[GEO_ID]=[FM_AREA_SEARCH_GEO].[SID] 
                     LEFT JOIN [FC_NOW_LAND_TEMP_84] on [FC_NOW_LAND_TEMP_84].[SID]= [FM_AREA_SEARCH_LAND].[FC_ID]
+                    LEFT JOIN [FC_NOW_LAND_TEMP_97] on [FC_NOW_LAND_TEMP_97].[SID]= [FM_AREA_SEARCH_LAND].[FC_ID]
 
                     WHERE [FM_AREA_SEARCH_GEO].[LIST_ID]=@sid AND [FC_NOW_LAND_TEMP_84].[LAND_CODE] is not null
                 ");
@@ -2540,6 +2542,7 @@ namespace Cadastral.Dao.InfoOverView
                     tmp.over = r["O_VER"].ToString();
 
                     tmp.wkt = r["WKT"].ToString();
+                    tmp.wkt97 = r["WKT97"].ToString();
 
                     data.Add(tmp);
                 }

@@ -149,15 +149,15 @@ namespace Cadastral.Dao.UserAccount
                 if (dt.Rows.Count < 1)
                 {
                     sqlstr = @" INSERT INTO [US_ACCOUNT] ([ACCOUNT_ID], [PASSWORD], [DEPID], [DEPID_API], [DEP_NAME], [USER_NAME], [STATUS], [CREATE_TIME]) ";
-                    sqlstr += " VALUES(@ACCOUNT, @PASSWORD, @DEPID, @DEPID_API, @DEP_NAME, @USER_NAME, 1, GETDATE()); ";
+                    sqlstr += @" VALUES(@ACCOUNT, @PASSWORD, @DEPID, @DEPID_API, @DEP_NAME, @USER_NAME, 1, GETDATE()); ";
                     sqlstr += @" INSERT INTO [US_ROLE] ([USER_ID], [GROUP_ID])
                                  VALUES ((SELECT MAX([SID]) FROM [US_ACCOUNT]), @GROUP_ID);";
                 }
                 else // 存在更新該筆
                 {
-                    sqlstr = " UPDATE [US_ACCOUNT] SET [ACCOUNT_ID] = @ACCOUNT, [PASSWORD] = @PASSWORD, [DEPID] = @DEPID, [DEPID_API]=@DEPID_API, [DEP_NAME] = @DEP_NAME, [USER_NAME] = @USER_NAME, ";
-                    sqlstr += " [UPDATE_TIME] = GETDATE(), [UPDATE_ID] = null ";
-                    sqlstr += " WHERE [ACCOUNT_ID]=@ACCOUNT AND [CREATE_ID] is null; ";
+                    sqlstr = @" UPDATE [US_ACCOUNT] SET [ACCOUNT_ID] = @ACCOUNT, [PASSWORD] = @PASSWORD, [DEPID] = @DEPID, [DEPID_API]=@DEPID_API, [DEP_NAME] = @DEP_NAME, [USER_NAME] = @USER_NAME, ";
+                    sqlstr += @" [UPDATE_TIME] = GETDATE(), [UPDATE_ID] = null ";
+                    sqlstr += @" WHERE [ACCOUNT_ID]=@ACCOUNT AND [CREATE_ID] is null; ";
                     /*sqlstr += @" UPDATE [US_ROLE] SET [GROUP_ID]=@GROUP_ID 
                                  WHERE [USER_ID]=(SELECT TOP 1 [SID] FROM [US_ACCOUNT] WHERE [ACCOUNT_ID]=@ACCOUNT);"; */
 
