@@ -202,9 +202,7 @@ namespace Cadastral.Bll.SyetemManagement
             ApiResult Result = new ApiResult(new object());
             try
             {
-                Dao.UpdateGroup(_postData);
-
-                status = "OK";
+                status = Dao.UpdateGroup(_postData) ? "OK" : "Error";
             }
             catch (Exception ex)
             {

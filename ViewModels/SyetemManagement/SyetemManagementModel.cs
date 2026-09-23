@@ -78,6 +78,7 @@ namespace Cadastral
             public string Name { get; set; } // 群組名稱
             public string Level { get; set; } // 預設等級
             public List<string> FunctionArray { get; set; } // 新增用功能模組
+            public List<string> GroupIdArray { get; set; } // 編輯用群組範圍
             public List<string> FunctionArray2 { get; set; } // 編輯用功能模組
         }
         public class PostGroupUser

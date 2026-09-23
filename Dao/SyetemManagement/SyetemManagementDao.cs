@@ -501,55 +501,95 @@ namespace Cadastral.Dao.SyetemManagement
         }
         public bool UpdateGroup(SyetemManagementModel.PostGroup _postData)
         {
-            bool status = false;
-
             try
             {
-                // 清除整張表
-                string strSQL = @"
-                    DELETE FROM [US_RIGHT_SETTING]
-                ";
+                if (_postData == null || _postData.GroupIdArray == null || _postData.GroupIdArray.Count == 0)
+                {
+                    return false;
+                }
 
-                List<SqlParameter> p = new List<SqlParameter>();
-                int t = baseDao.getExecuteNonQuery(strSQL, p.ToArray());
+                HashSet<string> groupIds = new HashSet<string>();
+                foreach (string rawGroupId in _postData.GroupIdArray)
+                {
+                    if (string.IsNullOrWhiteSpace(rawGroupId))
+                    {
+                        return false;
+                    }
+                    groupIds.Add(rawGroupId.Trim());
+                }
 
-                // 重新更新整張表
-                string sSQL = string.Empty;
-                List<SqlParameter> p2 = new List<SqlParameter>();
-
+                List<string[]> permissionPairs = new List<string[]>();
+                HashSet<string> uniquePermissions = new HashSet<string>();
                 if (_postData.FunctionArray2 != null)
                 {
-                    int count = 0;
-                    foreach (string r in _postData.FunctionArray2)
+                    foreach (string permission in _postData.FunctionArray2)
                     {
-                        sSQL += String.Format(@"
-                            INSERT INTO [US_RIGHT_SETTING] ([GROUP_ID], [FUNCTION_ID]) 
-                            VALUES (@GROUP_ID{0}, @FUNCTION_ID{0});
-                        ", count);
-
-                        string[] tar = r.Split('_');
-
-                        p2.Add(new SqlParameter("@GROUP_ID" + count, tar[0]));
-                        p2.Add(new SqlParameter("@FUNCTION_ID" + count, tar[1]));
-
-                        if (count % 100 == 0 || count + 1 == _postData.FunctionArray2.Count)
+                        if (string.IsNullOrWhiteSpace(permission))
                         {
-                            int t2 = baseDao.getExecuteNonQuery(sSQL, p2.ToArray());
+                            return false;
+                        }
 
-                            sSQL = string.Empty;
-                            p2 = new List<SqlParameter>();
+                        string[] pair = permission.Split('_');
+                        if (pair.Length != 2 || string.IsNullOrWhiteSpace(pair[0]) ||
+                            string.IsNullOrWhiteSpace(pair[1]) || !groupIds.Contains(pair[0]))
+                        {
+                            return false;
+                        }
+
+                        string key = pair[0] + "_" + pair[1];
+                        if (uniquePermissions.Add(key))
+                        {
+                            permissionPairs.Add(pair);
                         }
                     }
                 }
-                
-                status = true;
+
+                using (SqlConnection connection = new SqlConnection(baseDao.ConnectionString))
+                {
+                    connection.Open();
+                    using (SqlTransaction transaction = connection.BeginTransaction())
+                    {
+                        List<string> groupParameters = new List<string>();
+                        using (SqlCommand deleteCommand = connection.CreateCommand())
+                        {
+                            deleteCommand.Transaction = transaction;
+                            int parameterIndex = 0;
+                            foreach (string groupId in groupIds)
+                            {
+                                string parameterName = "@GROUP_ID" + parameterIndex++;
+                                groupParameters.Add(parameterName);
+                                deleteCommand.Parameters.AddWithValue(parameterName, groupId);
+                            }
+                            deleteCommand.CommandText = "DELETE FROM [US_RIGHT_SETTING] WHERE [GROUP_ID] IN (" +
+                                string.Join(",", groupParameters) + ")";
+                            deleteCommand.ExecuteNonQuery();
+                        }
+
+                        using (SqlCommand insertCommand = new SqlCommand(
+                            "INSERT INTO [US_RIGHT_SETTING] ([GROUP_ID], [FUNCTION_ID]) VALUES (@GROUP_ID, @FUNCTION_ID)",
+                            connection, transaction))
+                        {
+                            SqlParameter groupParameter = insertCommand.Parameters.Add("@GROUP_ID", SqlDbType.NVarChar);
+                            SqlParameter functionParameter = insertCommand.Parameters.Add("@FUNCTION_ID", SqlDbType.NVarChar);
+                            foreach (string[] pair in permissionPairs)
+                            {
+                                groupParameter.Value = pair[0];
+                                functionParameter.Value = pair[1];
+                                insertCommand.ExecuteNonQuery();
+                            }
+                        }
+
+                        transaction.Commit();
+                    }
+                }
+
+                return true;
             }
             catch (Exception ex)
             {
-                baseDao.WriteLog(ex.StackTrace.ToString());
+                baseDao.WriteLog(ex.ToString());
+                return false;
             }
-
-            return status;
         }
         public List<SyetemManagementModel.GroupUser> GetTargetGroupUser(SyetemManagementModel.PostGroupUser _postData)
         {

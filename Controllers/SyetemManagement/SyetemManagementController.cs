@@ -104,7 +104,7 @@ namespace Cadastral.Controllers.SyetemManagement
             return Bll.DeleteGroup(_postData);
         }
         // GroupEdit更新
-        [AllowAnonymous]
+        [Authorize]
         [HttpPost]
         [Route("UpdateGroup")]
         public Bll._baseBll.ApiResult UpdateGroup(SyetemManagementModel.PostGroup _postData)
