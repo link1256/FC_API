@@ -755,10 +755,14 @@ namespace Cadastral.Bll.InfoOverView
         public ApiResult ExportSearchShp(InfoOverViewModel.PostQuery2 _postdata)
         {
             ApiResult Result = new ApiResult(new object());
+            if (_postdata?.Sid == null || !_postdata.Sid.Any(id => !string.IsNullOrWhiteSpace(id)))
+                return new ApiResult(400, "沒有可匯出的查詢結果。");
 
             try
             {
                 List<InfoOverViewModel.ExportShpItem> list = Dao.ExportSearchShp(_postdata);
+                if (list.Count == 0)
+                    return new ApiResult(404, "查無可匯出的地籍圖資，請重新查詢後再匯出。");
 
                 string out_path = new ConfigurationBuilder().AddJsonFile("appsettings.json").Build().GetSection("ShpFolderPath")["Path"];
                 string in_path = $"Files\\ExportTemp\\";
@@ -843,15 +847,18 @@ namespace Cadastral.Bll.InfoOverView
                 };
 
                 string startPath = shapeFilePath;
-                string zipPath = path + "/" + filename + "_" + Now.ToString("yyyyMMddHHmms") + ".zip";
+                // ZIP 放在唯一目錄中，下載名稱沿用原本的「檔名_yyyyMMddHHmms」。
+                string downloadName = filename + "_" + Now.ToString("yyyyMMddHHmms");
+                string zipPath = Path.Combine(shapeFileFloder, downloadName + ".zip");
 
                 ZipFile.CreateFromDirectory(startPath, zipPath);
 
-                Result.Data = filename + "_" + Now.ToString("yyyyMMddHHmms");
+                Result.Data = guid + "/" + downloadName;
             }
             catch (Exception ex)
             {
                 Dao.WriteLog(ex.ToString());
+                return new ApiResult(500, "匯出查詢結果失敗，請稍後再試。");
             }
 
             return Result;

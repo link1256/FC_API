@@ -489,12 +489,12 @@ namespace Cadastral.Dao.InfoOverView
                 System.Text.RegularExpressions.Match secchk = Regex.Match(sec, @"^[0-9]+$");
                 if (secchk.Success != true)
                 {
-                    sec = GetSecCode(sec, county);
+                    sec = GetSecCode(sec, county, town);
                 }
                 else
                 {
                     // 判斷地段代碼是否正確
-                    sec = CheckSecCode(sec, county);
+                    sec = CheckSecCode(sec, county, town);
                 }
 
                 if (county == "" || town == "" || sec == "")
@@ -750,21 +750,24 @@ namespace Cadastral.Dao.InfoOverView
             return tcode;
         }
         // 取得地段編碼
-        public string GetSecCode(string sstr, string county)
+        public string GetSecCode(string sstr, string county, string town)
         {
             string scode = "";
+            if (string.IsNullOrEmpty(county) || string.IsNullOrEmpty(town)) return scode;
 
             try
             {
                 string strSQL = @"
-                    SELECT * 
+                    SELECT DISTINCT [SEC]
                     FROM [FC_C_SEC_CODE] 
-                    WHERE [COUNTY]=@county and [SEC_C]=@SEC_C and [SEC_C_SUB]=@SEC_C_SUB;
+                    WHERE [COUNTY]=@county AND [UNIT] LIKE '%' + @town + '%'
+                        AND [SEC_C]=@SEC_C AND [SEC_C_SUB]=@SEC_C_SUB;
                 ";
 
                 List<SqlParameter> p = new List<SqlParameter>();
 
                 p.Add(new SqlParameter("@county", county));
+                p.Add(new SqlParameter("@town", town));
 
                 //判斷是否有小段
                 bool hassub = sstr.IndexOf("小段") >= 0;
@@ -786,7 +789,8 @@ namespace Cadastral.Dao.InfoOverView
 
                 DataTable dt = baseDao.getDataTable(strSQL, p.ToArray());
 
-                if (dt.Rows.Count > 0)
+                // 與單筆查詢的地段清單使用相同鄉鎮條件，避免取到其他鄉鎮的同名地段。
+                if (dt.Rows.Count == 1)
                 {
                     scode = dt.Rows[0]["SEC"].ToString();
                 }
@@ -798,27 +802,29 @@ namespace Cadastral.Dao.InfoOverView
 
             return scode;
         }
-        public string CheckSecCode(string sstr, string county)
+        public string CheckSecCode(string sstr, string county, string town)
         {
             string scode = "";
+            if (string.IsNullOrEmpty(county) || string.IsNullOrEmpty(town)) return scode;
 
             try
             {
                 string strSQL = @"
-                    SELECT * 
+                    SELECT DISTINCT [SEC]
                     FROM [FC_C_SEC_CODE] 
-                    WHERE [COUNTY]=@county and [SEC]=@SEC;
+                    WHERE [COUNTY]=@county AND [UNIT] LIKE '%' + @town + '%' AND [SEC]=@SEC;
                 ";
 
                 List<SqlParameter> p = new List<SqlParameter>();
 
                 p.Add(new SqlParameter("@county", county));
+                p.Add(new SqlParameter("@town", town));
                 p.Add(new SqlParameter("@SEC", sstr));
 
 
                 DataTable dt = baseDao.getDataTable(strSQL, p.ToArray());
 
-                if (dt.Rows.Count > 0)
+                if (dt.Rows.Count == 1)
                 {
                     scode = dt.Rows[0]["SEC"].ToString();
                 }
@@ -1537,33 +1543,41 @@ namespace Cadastral.Dao.InfoOverView
         public List<InfoOverViewModel.ExportShpItem> ExportSearchShp(InfoOverViewModel.PostQuery2 _postData)
         {
             List<InfoOverViewModel.ExportShpItem> data = new List<InfoOverViewModel.ExportShpItem>();
+            var ids = (_postData?.Sid ?? Array.Empty<string>())
+                .Where(id => !string.IsNullOrWhiteSpace(id))
+                .Select(id => id.Trim())
+                .Distinct()
+                .ToArray();
+            if (ids.Length == 0) return data;
 
             try
             {
-                string strSQL = string.Empty;
-                strSQL = string.Format(@"
+                const string selectSql = @"
                     SELECT [LAND_CODE], [COUNTY_C], [TOWN_C], [UNIT_C], [SEC_C], [SEC_C_SUB], [REG_AREA], [MANAGER], [OWN], [PM_NO], [PC_NO], [SHAPE97].STAsText() as WKT 
                     FROM [FC_NOW_LAND_TEMP_97] 
-                ");
+                ";
 
-                List<SqlParameter> p = new List<SqlParameter>();
-
-                int count = 0;
-                string where = " WHERE ";
-                foreach (string id in _postData.Sid)
+                // SQL Server 每個命令最多 2100 個參數；分批讀取後合併成同一份 SHP。
+                // 此處直接執行，讓任一批失敗時中止匯出，避免共用 getDataTable 吞掉例外後匯出部分結果。
+                DataTable dt = new DataTable();
+                using (SqlConnection conn = new SqlConnection(ConnectionString))
                 {
-                    if (where != " WHERE ") where += " OR ";
+                    conn.Open();
+                    foreach (var batch in ids.Chunk(1000))
+                    {
+                        using (SqlCommand command = conn.CreateCommand())
+                        {
+                            var names = batch.Select((id, index) => "@SID_" + index).ToArray();
+                            command.CommandText = selectSql + " WHERE [SID] IN (" + string.Join(",", names) + ")";
+                            command.CommandTimeout = 60000;
+                            for (int i = 0; i < batch.Length; i++)
+                                command.Parameters.Add(new SqlParameter(names[i], batch[i]));
 
-                    where += " [SID]=@SID_" + count + " ";
-
-                    p.Add(new SqlParameter("@SID_" + count, id));
-
-                    count++;
+                            using (SqlDataAdapter adapter = new SqlDataAdapter(command))
+                                adapter.Fill(dt);
+                        }
+                    }
                 }
-
-                strSQL += where;
-
-                DataTable dt = baseDao.getDataTable(strSQL, p.ToArray());
 
                 foreach (DataRow r in dt.Rows)
                 {
@@ -1594,6 +1608,7 @@ namespace Cadastral.Dao.InfoOverView
             catch (Exception ex)
             {
                 baseDao.WriteLog(ex.ToString());
+                throw;
             }
 
             return data;

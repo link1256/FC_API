@@ -6,7 +6,9 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
 
 namespace Cadastral.Controllers.InfoOverView
@@ -153,9 +155,44 @@ namespace Cadastral.Controllers.InfoOverView
         [AllowAnonymous]
         [HttpPost]
         [Route("ExportSearchShp")]
-        public Bll._baseBll.ApiResult ExportSearchShp(InfoOverViewModel.PostQuery2 _postdata)
+        [RequestFormLimits(ValueCountLimit = 100000)]
+        public async Task<Bll._baseBll.ApiResult> ExportSearchShp()
         {
-            return Bll.ExportSearchShp(_postdata);
+            InfoOverViewModel.PostQuery2 postdata;
+            try
+            {
+                if (Request.HasJsonContentType())
+                {
+                    postdata = await Request.ReadFromJsonAsync<InfoOverViewModel.PostQuery2>();
+                }
+                else if (Request.HasFormContentType)
+                {
+                    // 相容瀏覽器快取的舊版 jQuery：sid[]=...，以及 traditional: true 的 sid=...。
+                    // 直接讀取表單，避免 MVC 集合繫結預設的 1024 筆限制。
+                    var form = await Request.ReadFormAsync();
+                    var ids = form["sid[]"].Concat(form["sid"]).ToArray();
+                    postdata = new InfoOverViewModel.PostQuery2
+                    {
+                        Sid = ids,
+                        FileName = form["FileName"].FirstOrDefault(),
+                        ShpName = form["ShpName"].FirstOrDefault()
+                    };
+                }
+                else
+                {
+                    return new Bll._baseBll.ApiResult(415, "請使用 JSON 或表單傳送查詢結果。");
+                }
+            }
+            catch (JsonException)
+            {
+                return new Bll._baseBll.ApiResult(400, "查詢結果格式有誤，請重新查詢後再匯出。");
+            }
+            catch (InvalidDataException)
+            {
+                return new Bll._baseBll.ApiResult(400, "查詢結果格式有誤，請重新查詢後再匯出。");
+            }
+
+            return Bll.ExportSearchShp(postdata);
         }
         // 取得FM_C_OTHER_TYPE
         [AllowAnonymous]

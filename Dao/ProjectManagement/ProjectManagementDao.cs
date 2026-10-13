@@ -5476,7 +5476,7 @@ namespace Cadastral.Dao.ProjectManagement
                 {
                     string strSQL = string.Empty;
                     strSQL = string.Format(@"
-                        SELECT [LAND_CODE], [COUNTY_C], [TOWN_C], [UNIT_C], [SEC_C], [SEC_C_SUB], [REG_DATE], [REG_AREA], [MANAGER], [OWN], [PM_NO], [PC_NO], [O_VER], [VER], [ZONING_C], [LC_LASS_C], [SHAPE97].STAsText() as WKT 
+                        SELECT [LAND_CODE], [COUNTY_C], [TOWN_C], [UNIT_C], [SEC_C], [SEC_C_SUB], [REG_DATE], [REG_AREA], [MANAGER], [OWN], [PM_NO], [PC_NO], [O_VER], [VER], [ZONING_C], [LC_LASS_C], [BUILDDATE], [SHAPE97].STAsText() as WKT 
                         FROM [FC_OLD_LAND_TEMP_97] 
                         WHERE ((CREATE_VALID_VER = @SID) OR ((CREATE_VALID_VER < @SID) AND (CHECKED_VALID_VER >= @SID))) AND [COUNTY_CODE] = @COUNTY
                         ORDER BY [TOWN_CODE];
@@ -5516,6 +5516,17 @@ namespace Cadastral.Dao.ProjectManagement
                         tmp.LclassName = r["LC_LASS_C"].ToString();
                         tmp.Version = r["VER"].ToString();
                         tmp.OVersion = r["O_VER"].ToString();
+                        
+                        string builddate = r["BUILDDATE"].ToString();
+                        if (builddate != "")
+                        {
+                            DateTime time = Convert.ToDateTime(builddate);
+                            tmp.BuildDate = time.ToString("yyyyMMdd");
+                        }
+                        else
+                        {
+                            tmp.BuildDate = "";
+                        }
 
                         data.Add(tmp);
                     }

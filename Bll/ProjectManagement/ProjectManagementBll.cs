@@ -2334,6 +2334,7 @@ namespace Cadastral.Bll.ProjectManagement
                     attributesTable.Add("管理單", r.Manage);
                     attributesTable.Add("權屬類", r.Own);
                     attributesTable.Add("權版本", r.OVersion);
+                    attributesTable.Add("轉檔日", r.BuildDate);
 
                     features.Add(new Feature(geometry, attributesTable));
 

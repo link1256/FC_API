@@ -266,6 +266,7 @@ namespace Cadastral
             public string Version { get; set; }
             public string OVersion { get; set; }
             public string Own { get; set; }
+            public string BuildDate { get; set; }
             public string Wkt { get; set; }
         }
         public class FcZoingItem
