@@ -86,6 +86,8 @@ namespace Cadastral
             public string RegName { get; set; } //登記類型
             public string ZoningName { get; set; } //使用分區
             public string LcLassName { get; set; } //使用類別
+            public string IsUrban { get; set; } //都市計畫區
+            public string UrbanType { get; set; } //都市計畫類別
             public string AlValue { get; set; } //公告現值
             public string AlPrice { get; set; } //公告地價
             public string Ver { get; set; } //地籍版本
@@ -205,6 +207,8 @@ namespace Cadastral
             public string RegDate { get; set; }
             public string LclassName { get; set; }
             public string ZoningName { get; set; }
+            public string IsUrban { get; set; }
+            public string UrbanType { get; set; }
             public string[] Wkts { get; set; }
             public ProjectManagementModel.ForestDetailData ForestDetail { get; set; }
             public ProjectManagementModel.ProtectionDetailData ProtectionDetail { get; set; }

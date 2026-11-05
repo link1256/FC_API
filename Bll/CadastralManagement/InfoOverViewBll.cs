@@ -222,6 +222,8 @@ namespace Cadastral.Bll.InfoOverView
 
                     attributesTable.Add("使用分", _postdata.ZoningName ?? "");
                     attributesTable.Add("使用類", _postdata.LclassName ?? "");
+                    attributesTable.Add("計畫區", _postdata.IsUrban ?? "");
+                    attributesTable.Add("計畫類", _postdata.UrbanType ?? "");
 
                     attributesTable.Add("事務所", _postdata.Unit ?? "");
 

@@ -370,7 +370,7 @@ namespace Cadastral.Dao.InfoOverView
                     strSQL = string.Format(@"
                         SELECT [SID], [COUNTY_C], [TOWN_C], [PM_NO], [PC_NO], [SEC_C], [SEC_C_SUB], [LAND_CODE], [SHAPE84].STAsText() as WKT 
                         FROM [FC_NOW_LAND_TEMP_84] 
-                        WHERE ( [COUNTY_CODE]=@COUNTY AND [TOWN_CODE]=@TOWN AND [SC_NO]=@SC_NO AND [LAND_NUMBER]=@LAND_NUMBER )
+                        WHERE [COUNTY_CODE]=@COUNTY AND [SC_NO]=@SC_NO AND [LAND_NUMBER]=@LAND_NUMBER
                     ");
 
                     List<SqlParameter> p = new List<SqlParameter>();
@@ -403,9 +403,13 @@ namespace Cadastral.Dao.InfoOverView
                     county.Value = rd["County"].ToString();
                     p.Add(county);
 
-                    SqlParameter town = new SqlParameter("@TOWN", SqlDbType.Char, 2);
-                    town.Value = rd["Town"].ToString();
-                    p.Add(town);
+                    if (!ShouldIgnoreTownForBatch(rd["County"].ToString()))
+                    {
+                        strSQL += " AND [TOWN_CODE]=@TOWN";
+                        SqlParameter town = new SqlParameter("@TOWN", SqlDbType.Char, 2);
+                        town.Value = rd["Town"].ToString();
+                        p.Add(town);
+                    }
 
                     SqlParameter scno = new SqlParameter("@SC_NO", SqlDbType.Char, 4);
                     scno.Value = rd["LandName"].ToString();
@@ -453,13 +457,21 @@ namespace Cadastral.Dao.InfoOverView
 
             return data;
         }
+        private static bool ShouldIgnoreTownForBatch(string countyCode)
+        {
+            return string.Equals(countyCode, "O", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(countyCode, "I", StringComparison.OrdinalIgnoreCase);
+        }
+
         public void CheckandSetCode(DataTable dt)
         {
             foreach (DataRow r in dt.Rows)
             {
-                string county = r["County"].ToString().Replace("台", "臺");
-                string town = r["Town"].ToString();
-                string sec = r["LandName"].ToString();
+                if (r["NeedInsert"].ToString() == "0") continue;
+
+                string county = r["County"].ToString().Trim().Replace("台", "臺");
+                string town = r["Town"].ToString().Trim();
+                string sec = r["LandName"].ToString().Trim();
 
                 // 判斷是否縣市是否要取代碼
                 System.Text.RegularExpressions.Match countychk = Regex.Match(county, @"^[A-Za-z]+$");
@@ -470,12 +482,18 @@ namespace Cadastral.Dao.InfoOverView
                 else
                 {
                     // 判斷縣市代碼是否正確
-                    county = CheckCountyCode(county);
+                    county = CheckCountyCode(county.ToUpperInvariant());
                 }
 
+                // 名稱及代碼皆先轉成縣市代碼，再套用新竹市、嘉義市的鄉鎮例外。
+                bool ignoreTown = ShouldIgnoreTownForBatch(county);
                 // 判斷鄉鎮是否要取代碼
                 System.Text.RegularExpressions.Match townchk = Regex.Match(town, @"^[0-9]+$");
-                if (townchk.Success != true)
+                if (ignoreTown)
+                {
+                    town = "";
+                }
+                else if (townchk.Success != true)
                 {
                     town = GetTownCode(county, town);
                 }
@@ -497,7 +515,7 @@ namespace Cadastral.Dao.InfoOverView
                     sec = CheckSecCode(sec, county, town);
                 }
 
-                if (county == "" || town == "" || sec == "")
+                if (county == "" || (!ignoreTown && town == "") || sec == "")
                 {
                     // 沒有找到代碼或代碼不正確不輸入進資料庫
                     r["NeedInsert"] = "0";
@@ -600,11 +618,12 @@ namespace Cadastral.Dao.InfoOverView
                             //如要針對不同型別做個別處理，可善用.CellType判斷型別
                             //再用.StringCellValue, .DateCellValue, .NumericCellValue...取值
                             //此處只簡單轉成字串
-                            dataRow[j] = row.GetCell(j).StringCellValue;
+                            dataRow[j] = row.GetCell(j).StringCellValue.Trim();
                         }
                     }
 
-                    if (dataRow[0].ToString() == "" || dataRow[1].ToString() == "" || dataRow[2].ToString() == "" || dataRow[3].ToString() == "")
+                    // 鄉鎮是否必填，在縣市名稱轉為代碼後由 CheckandSetCode 判斷。
+                    if (dataRow[0].ToString() == "" || dataRow[2].ToString() == "" || dataRow[3].ToString() == "")
                     {
                         dataRow[4] = "0"; // 必填項為空 不進資料庫
                     }
@@ -753,21 +772,23 @@ namespace Cadastral.Dao.InfoOverView
         public string GetSecCode(string sstr, string county, string town)
         {
             string scode = "";
-            if (string.IsNullOrEmpty(county) || string.IsNullOrEmpty(town)) return scode;
+            bool ignoreTown = ShouldIgnoreTownForBatch(county);
+            if (string.IsNullOrEmpty(county) || (!ignoreTown && string.IsNullOrEmpty(town))) return scode;
 
             try
             {
                 string strSQL = @"
                     SELECT DISTINCT [SEC]
                     FROM [FC_C_SEC_CODE] 
-                    WHERE [COUNTY]=@county AND [UNIT] LIKE '%' + @town + '%'
+                    WHERE [COUNTY]=@county AND (@IgnoreTown=1 OR [UNIT] LIKE '%' + @town + '%')
                         AND [SEC_C]=@SEC_C AND [SEC_C_SUB]=@SEC_C_SUB;
                 ";
 
                 List<SqlParameter> p = new List<SqlParameter>();
 
                 p.Add(new SqlParameter("@county", county));
-                p.Add(new SqlParameter("@town", town));
+                p.Add(new SqlParameter("@town", town ?? ""));
+                p.Add(new SqlParameter("@IgnoreTown", SqlDbType.Bit) { Value = ignoreTown });
 
                 //判斷是否有小段
                 bool hassub = sstr.IndexOf("小段") >= 0;
@@ -789,7 +810,7 @@ namespace Cadastral.Dao.InfoOverView
 
                 DataTable dt = baseDao.getDataTable(strSQL, p.ToArray());
 
-                // 與單筆查詢的地段清單使用相同鄉鎮條件，避免取到其他鄉鎮的同名地段。
+                // 同名地段須唯一；新竹市、嘉義市以外保留鄉鎮條件。
                 if (dt.Rows.Count == 1)
                 {
                     scode = dt.Rows[0]["SEC"].ToString();
@@ -805,20 +826,22 @@ namespace Cadastral.Dao.InfoOverView
         public string CheckSecCode(string sstr, string county, string town)
         {
             string scode = "";
-            if (string.IsNullOrEmpty(county) || string.IsNullOrEmpty(town)) return scode;
+            bool ignoreTown = ShouldIgnoreTownForBatch(county);
+            if (string.IsNullOrEmpty(county) || (!ignoreTown && string.IsNullOrEmpty(town))) return scode;
 
             try
             {
                 string strSQL = @"
                     SELECT DISTINCT [SEC]
                     FROM [FC_C_SEC_CODE] 
-                    WHERE [COUNTY]=@county AND [UNIT] LIKE '%' + @town + '%' AND [SEC]=@SEC;
+                    WHERE [COUNTY]=@county AND (@IgnoreTown=1 OR [UNIT] LIKE '%' + @town + '%') AND [SEC]=@SEC;
                 ";
 
                 List<SqlParameter> p = new List<SqlParameter>();
 
                 p.Add(new SqlParameter("@county", county));
-                p.Add(new SqlParameter("@town", town));
+                p.Add(new SqlParameter("@town", town ?? ""));
+                p.Add(new SqlParameter("@IgnoreTown", SqlDbType.Bit) { Value = ignoreTown });
                 p.Add(new SqlParameter("@SEC", sstr));
 
 
@@ -845,7 +868,7 @@ namespace Cadastral.Dao.InfoOverView
                 string strSQL = string.Empty;
                 
                 strSQL = string.Format(@"
-                    SELECT [LAND_CODE], [REG_AREA], [REG_DATE], [REG_C], [ZONING_C], [LC_LASS_C], [AL_VALUE], [AL_PRICE], [VER], 
+                    SELECT [LAND_CODE], [REG_AREA], [REG_DATE], [REG_C], [ZONING_C], [LC_LASS_C], [IS_URBAN], [URBAN_TYPE], [AL_VALUE], [AL_PRICE], [VER],
                             [O_VER], [COUNTY_C], [TOWN_C], [UNIT_C], [UNIT_CODE], [SC_NO], [PM_NO], [PC_NO]
                     FROM [FC_NOW_LAND_TEMP_84] 
                     WHERE [FC_NOW_LAND_TEMP_84].[SID]=@SID
@@ -865,6 +888,8 @@ namespace Cadastral.Dao.InfoOverView
                     data.RegName = dt.Rows[0]["REG_C"].ToString();
                     data.ZoningName = dt.Rows[0]["ZONING_C"].ToString();
                     data.LcLassName = dt.Rows[0]["LC_LASS_C"].ToString();
+                    data.IsUrban = dt.Rows[0]["IS_URBAN"].ToString();
+                    data.UrbanType = dt.Rows[0]["URBAN_TYPE"].ToString();
                     data.AlValue = dt.Rows[0]["AL_VALUE"].ToString();
                     data.AlPrice = dt.Rows[0]["AL_PRICE"].ToString();
                     data.Ver = dt.Rows[0]["VER"].ToString();
