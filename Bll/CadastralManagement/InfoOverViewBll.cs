@@ -503,7 +503,8 @@ namespace Cadastral.Bll.InfoOverView
                 // 建立要進行查詢的List
                 var obj = new List<object>();
 
-                obj.Add(new { UNIT = _postdata.Unit, SEC = _postdata.Sec, NO = _postdata.No, OFFSET = 1, LIMIT = 100 });
+                string unitcode = Dao.GetUnitCode(_postdata.Unit);
+                obj.Add(new { UNIT = unitcode, SEC = _postdata.Sec, NO = _postdata.No, OFFSET = 1, LIMIT = 100 });
 
                 string json = JsonConvert.SerializeObject(obj);
 
@@ -529,7 +530,8 @@ namespace Cadastral.Bll.InfoOverView
                 // 建立要進行查詢的List
                 var obj = new List<object>();
 
-                obj.Add(new { UNIT = _postdata.Unit, SEC = _postdata.Sec, NO = _postdata.No });
+                string unitcode = Dao.GetUnitCode(_postdata.Unit);
+                obj.Add(new { UNIT = unitcode, SEC = _postdata.Sec, NO = _postdata.No });
 
                 string json = JsonConvert.SerializeObject(obj);
 
@@ -554,7 +556,11 @@ namespace Cadastral.Bll.InfoOverView
                 // 建立要進行查詢的List
                 var obj = new List<object>();
 
-                obj.Add(new { UNIT = _postdata.Unit, SEC = _postdata.Sec, NO = _postdata.No, OFFSET = 1, LIMIT = 100 });
+                // 取得對應UNITCODE
+
+                string unitcode = Dao.GetUnitCode(_postdata.Unit);
+
+                obj.Add(new { UNIT = unitcode, SEC = _postdata.Sec, NO = _postdata.No, OFFSET = 1, LIMIT = 100 });
 
                 string json = JsonConvert.SerializeObject(obj);
 

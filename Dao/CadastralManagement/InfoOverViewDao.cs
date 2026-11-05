@@ -2605,5 +2605,35 @@ namespace Cadastral.Dao.InfoOverView
 
             return data;
         }
+
+        public string GetUnitCode(string unit)
+        {
+            string unitcode = string.Empty;
+            try
+            {
+                string strSQL = string.Empty;
+                strSQL = string.Format(@"
+                    SELECT [SID], [UNIT_C], [UNIT]
+                    FROM [FC_C_UNIT]
+                    WHERE [UNIT_C] = @unit    
+                ");
+
+                List<SqlParameter> p = new List<SqlParameter>();
+                p.Add(new SqlParameter("@unit", unit));
+
+                DataTable dt = baseDao.getDataTable(strSQL, p.ToArray());
+                
+                if (dt.Rows.Count > 0)
+                {
+                    unitcode = dt.Rows[0]["UNIT"].ToString();
+                }
+            }
+            catch (Exception ex)
+            {
+                WriteLog(ex.StackTrace.ToString());
+            }
+
+            return unitcode;
+        }
     }
 }
