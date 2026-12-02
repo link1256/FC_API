@@ -1,6 +1,7 @@
 ﻿using Cadastral.Dao;
 using Cadastral.Dao.ProjectManagement;
 using Cadastral.Enums;
+using Cadastral.Util;
 using GeoAPI.Geometries;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -146,18 +147,19 @@ namespace Cadastral.Bll.ProjectManagement
 
                 foreach (ProjectManagementModel.ForestData r in md)
                 {
+                    if (string.IsNullOrWhiteSpace(r.Wkt)) continue;
+
                     Geometry geometry = wktReader.Read(r.Wkt);
                     geometry = CoordinateTransform.ProjectGeomtryTo3826(geometry);
                     IPolygon geomPolygon = geometry as IPolygon;
 
-                    var attributesTable = new AttributesTable();
-                    attributesTable.Add("編號", r.Sid);
-                    attributesTable.Add("分署名稱", r.DistName);
-                    attributesTable.Add("事業區", r.WeildName);
-                    attributesTable.Add("林班號", r.Cmpt);
-
+                    var attributesTable = ScopeShpAttributes.Forest(r.Wkng, r.Cmpt, r.Dist, r.WeildName,
+                        r.DistName, r.Area_ha, r.Edition, r.Sid);
                     features.Add(new Feature(geometry, attributesTable));
                 }
+
+                if (features.Count == 0)
+                    return new ApiResult(404, "查無可匯出的範圍圖資。");
 
                 //ZipCompression
                 DateTime Now = DateTime.Now;
@@ -229,22 +231,23 @@ namespace Cadastral.Bll.ProjectManagement
                 ps.Dist = new String[1];
                 ps.Dist[0] = _postData.Dist;
 
-                List<ProjectManagementModel.ProtectionData> md = Dao.GetProtectionData(ps);
+                List<ProjectManagementModel.ProtectionData> md = Dao.GetProtectionData(ps, includeExportYear: true);
 
                 foreach (ProjectManagementModel.ProtectionData r in md)
                 {
+                    if (string.IsNullOrWhiteSpace(r.Wkt)) continue;
+
                     Geometry geometry = wktReader.Read(r.Wkt);
                     geometry = CoordinateTransform.ProjectGeomtryTo3826(geometry);
                     IPolygon geomPolygon = geometry as IPolygon;
 
-                    var attributesTable = new AttributesTable();
-                    attributesTable.Add("編號", r.Sid);
-                    attributesTable.Add("分署名稱", r.DistName);
-                    attributesTable.Add("保安林類型", r.PfName);
-                    attributesTable.Add("保安林編號", r.Pfid);
-
+                    var attributesTable = ScopeShpAttributes.Protection(r.Year, r.Pfid, r.PfName, r.Dist,
+                        r.DistName, r.Area_ha, r.Edition, r.Sid);
                     features.Add(new Feature(geometry, attributesTable));
                 }
+
+                if (features.Count == 0)
+                    return new ApiResult(404, "查無可匯出的範圍圖資。");
 
                 //ZipCompression
                 DateTime Now = DateTime.Now;
@@ -315,19 +318,19 @@ namespace Cadastral.Bll.ProjectManagement
 
                 foreach (ProjectManagementModel.FMOtherDataListItem r in md)
                 {
+                    if (string.IsNullOrWhiteSpace(r.wkt)) continue;
+
                     Geometry geometry = wktReader.Read(r.wkt);
                     geometry = CoordinateTransform.ProjectGeomtryTo3826(geometry);
                     IPolygon geomPolygon = geometry as IPolygon;
 
-                    var attributesTable = new AttributesTable();
-
-                    attributesTable.Add("編號", r.sid);
-                    attributesTable.Add("圖資類型", r.typename);
-                    attributesTable.Add("圖資種類", r.name);
-                    attributesTable.Add("管理單位", r.manager);
-
+                    var attributesTable = ScopeShpAttributes.Other(r.manager, r.name, r.sub_name, r.note,
+                        r.area_ha, r.edtion, r.announce, r.typename, r.sid);
                     features.Add(new Feature(geometry, attributesTable));
                 }
+
+                if (features.Count == 0)
+                    return new ApiResult(404, "查無可匯出的範圍圖資。");
 
                 //ZipCompression
                 DateTime Now = DateTime.Now;
@@ -582,56 +585,36 @@ namespace Cadastral.Bll.ProjectManagement
                 WKTReader wktReader = new WKTReader(geomFactory);
                 wktReader.IsOldNtsCoordinateSyntaxAllowed = false; // WKT Read要設定這個 告訴程式這個WKT不包含Z值
 
-                List<ProjectManagementModel.AssociateOptionForest> md = Dao.GetAssociateOptionForForest(_postData);
+                List<ProjectManagementModel.AssociateOptionForest> md = Dao.GetAssociateOptionForForest(_postData, includePlanning: true);
                 foreach (ProjectManagementModel.AssociateOptionForest r in md)
                 {
                     var geometry = wktReader.Read(r.Wkt);
                     Geometry geom97 = CoordinateTransform.ProjectGeomtryTo3826(geometry);
                     IPolygon geomPolygon = geometry as IPolygon;
 
-                    var attributesTable = new AttributesTable();
-                    attributesTable.Add("地籍編", r.LandCode);
-                    attributesTable.Add("縣市", r.CityName);
-
-                    if (r.TownName == "不明")
+                    var attributesTable = CadastralShpAttributes.Create(new InfoOverViewModel.ExportShpItem
                     {
-                        attributesTable.Add("鄉鎮", r.TownName);
-                        attributesTable.Add("地段", "未登錄段");
-                    }
-                    else
-                    {
-                        attributesTable.Add("鄉鎮", r.TownName);
-                        attributesTable.Add("地段", r.LandName);
-                    }
-
-                    attributesTable.Add("地號", r.PmNo + "-" + r.PcNo);
-
-                    string NoSimp = "";
-                    // 處理母號
-                    string pmSimp = r.PmNo.TrimStart('0');
-                    // 處理子號
-                    string pcSimp = r.PcNo.TrimStart('0');
-
-                    if (pcSimp != "")
-                        NoSimp = pmSimp + "-" + pcSimp;
-                    else
-                        NoSimp = pmSimp;
-
-                    attributesTable.Add("地號簡", NoSimp);
-
-                    attributesTable.Add("登記面", r.RegArea);
-                    attributesTable.Add("登記日", r.RegDate);
-                    attributesTable.Add("使用分", r.ZoningName);
-                    attributesTable.Add("使用類", r.LclassName);
-                    attributesTable.Add("事務所", r.Unit);
-                    attributesTable.Add("地版本", r.Version);
-                    attributesTable.Add("管理單", r.Manager);
-                    attributesTable.Add("權屬類", r.Own);
-                    attributesTable.Add("權版本", r.OVersion);
+                        LandCode = r.LandCode,
+                        County = r.CityName,
+                        Town = r.TownName,
+                        LandName = r.TownName == "不明" ? "未登錄段" : r.LandName,
+                        PmNo = r.PmNo,
+                        PcNo = r.PcNo,
+                        AreaHA = r.RegArea,
+                        RegDate = r.RegDate,
+                        ZoningName = r.ZoningName,
+                        LclassName = r.LclassName,
+                        IsUrban = r.IsUrban,
+                        UrbanType = r.UrbanType,
+                        Unit = r.Unit,
+                        Version = r.Version,
+                        Manage = r.Manager,
+                        Own = r.Own,
+                        OVersion = r.OVersion
+                    });
+                    attributesTable.Add("比例", r.Ratio);
                     attributesTable.Add("事業區", r.WkngName);
                     attributesTable.Add("林班", r.Cmpt);
-                    attributesTable.Add("比例", r.Ratio);
-
                     features.Add(new Feature(geom97, attributesTable));
                 }
 

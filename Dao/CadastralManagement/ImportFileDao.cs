@@ -1,4 +1,4 @@
-﻿using Catfood.Shapefile;
+using Catfood.Shapefile;
 using ForestCadastralRatio;
 using GeoAPI.CoordinateSystems;
 using GeoAPI.Geometries;
@@ -279,6 +279,15 @@ namespace Cadastral.Dao.ImportFile
                 if (pa == pb) return 0;
                 if (pa == null) return -1;
                 if (pb == null) return 1;
+                if (pa.Attributes["DIST"] == null || pb.Attributes["DIST"] == null) return 0;
+                if (pa.Attributes["WKNG"] == null || pb.Attributes["WKNG"] == null) return 0;
+                if (pa.Attributes["CMPT"] == null || pb.Attributes["CMPT"] == null) return 0;
+                if (pa.Attributes["DIST"].ToString() == "NULL" || pb.Attributes["DIST"].ToString() == "NULL") return 0;
+                if (pa.Attributes["WKNG"].ToString() == "NULL" || pb.Attributes["WKNG"].ToString() == "NULL") return 0;
+                if (pa.Attributes["CMPT"].ToString() == "NULL" || pb.Attributes["CMPT"].ToString() == "NULL") return 0;
+                if (pa.Attributes["DIST"].ToString() == "" || pb.Attributes["DIST"].ToString() == "") return 0;
+                if (pa.Attributes["WKNG"].ToString() == "" || pb.Attributes["WKNG"].ToString() == "") return 0;
+                if (pa.Attributes["CMPT"].ToString() == "" || pb.Attributes["CMPT"].ToString() == "") return 0;
 
                 int dista = Int32.Parse(pa.Attributes["DIST"].ToString());
                 int distb = Int32.Parse(pb.Attributes["DIST"].ToString());
@@ -412,11 +421,20 @@ namespace Cadastral.Dao.ImportFile
 
                 features.Sort(new FeatureComparer());
 
-                String strSQL = @"
-                    INSERT INTO [FM_FORESTRY_DATA] 
+                if (features.Count == 0)
+                    return "FM_FOREST 沒有可匯入的資料。";
+
+                using var connection = new SqlConnection(ConnectionString);
+                connection.Open();
+                using var transaction = connection.BeginTransaction();
+                using (var prepare = new SqlCommand("CREATE TABLE #ImportedForest (FM_ID bigint NOT NULL PRIMARY KEY);", connection, transaction))
+                    prepare.ExecuteNonQuery();
+
+                using var insert = new SqlCommand(@"                    INSERT INTO [FM_FORESTRY_DATA]
                     (
                         [WKNG], [CMPT], [DIST], [AREA_HA], [EDITION], [UPDATETIME], [YEAR]
                     )
+                    OUTPUT INSERTED.[SID] INTO #ImportedForest ([FM_ID])
                     VALUES
                     (
                         @WKNG, @CMPT, @DIST, @AREA_HA, @EDITION, null, @YEAR
@@ -427,11 +445,9 @@ namespace Cadastral.Dao.ImportFile
                     )
                     VALUES
                     (
-                        1, (SELECT MAX([SID]) FROM FM_FORESTRY_DATA), geometry::STGeomFromText(@SHAPE84, 4326).MakeValid(), geometry::STGeomFromText(@SHAPE97, 3826).MakeValid(), @EPSG, null, null, @XMIN84, @XMAX84, @YMIN84, @YMAX84, @XMIN97, @XMAX97, @YMIN97, @YMAX97
+                        1, CONVERT(bigint, SCOPE_IDENTITY()), geometry::STGeomFromText(@SHAPE84, 4326).MakeValid(), geometry::STGeomFromText(@SHAPE97, 3826).MakeValid(), @EPSG, null, null, @XMIN84, @XMAX84, @YMIN84, @YMAX84, @XMIN97, @XMAX97, @YMIN97, @YMAX97
                     )
-                ";
-
-                List<Dictionary<String, Object>> paramList = new List<Dictionary<String, Object>>();
+                ", connection, transaction) { CommandTimeout = 300 };
                 int idx = 0;
                 foreach (Feature feature in features)
                 {
@@ -444,7 +460,7 @@ namespace Cadastral.Dao.ImportFile
                     param.Add("@AREA_HA", feature.Attributes["Area_ha"].ToString());
                     param.Add("@EDITION", feature.Attributes["Edition"].ToString());*/
 
-                    param.Add("@YEAR", "11412");
+                    param.Add("@YEAR", "11511");
                     param.Add("@WKNG", feature.Attributes["WKNG"].ToString());
                     param.Add("@CMPT", feature.Attributes["CMPT"].ToString());
                     param.Add("@DIST", feature.Attributes["DIST"].ToString().PadLeft(2, '0'));
@@ -474,23 +490,25 @@ namespace Cadastral.Dao.ImportFile
                     param.Add("@YMIN97", geometry97.EnvelopeInternal.MinY);
                     param.Add("@YMAX97", geometry97.EnvelopeInternal.MaxY);
 
-                    paramList.Add(param);
+                    insert.Parameters.Clear();
+                    foreach (var value in param)
+                        insert.Parameters.AddWithValue(value.Key, value.Value);
+                    insert.ExecuteNonQuery();
 
-                    //每100筆處理一次
-                    if ((idx != 0 && idx % 100 == 0) || (idx + 1) == features.Count)
-                    {
-                        baseDao.ExcuteByTransaction(strSQL, paramList.ToArray());
-                        paramList = new List<Dictionary<String, Object>>();
-
-                        if (idx % 10000 == 0 || (idx + 1) == features.Count)
-                            baseDao.WriteLog("處理" + (idx + 1).ToString() + "筆.");
-                    }
+                    if ((idx + 1) % 10000 == 0 || idx + 1 == features.Count)
+                        baseDao.WriteLog($"FM_FOREST 已寫入 {idx + 1} 筆，等待提交。");
                     idx++;
                 }
+
+                baseDao.WriteLog($"開始 FM 地籍化，本次匯入 {features.Count} 筆。");
+                long relations = InsertForestCadastralRelations(connection, transaction);
+                transaction.Commit();
+                baseDao.WriteLog($"FM_FOREST 匯入與地籍化已提交，新增 {relations} 筆地籍關聯。");
             }
             catch (Exception ex)
             {
                 baseDao.WriteLog(ex.ToString());
+                state = "FM_FOREST 匯入或地籍化失敗，請查看伺服器紀錄。";
             }
 
             nowTime = System.DateTime.Now;
@@ -498,6 +516,44 @@ namespace Cadastral.Dao.ImportFile
             baseDao.WriteLog("寫完資料庫總共花費" + ts.TotalSeconds + "秒");
 
             return state;
+        }
+
+        private static long InsertForestCadastralRelations(SqlConnection connection, SqlTransaction transaction)
+        {
+            using var command = new SqlCommand(@"
+                ;WITH intersections AS
+                (
+                    SELECT land.[FC_ID], forest.[FM_ID],
+                        land.[SHAPE97].STBuffer(0.0000001).STIntersection(forest.[SHAPE97]).STArea()
+                            / NULLIF(land.[SHAPE97].STArea(), 0) AS [FC_RATIO]
+                    FROM #ImportedForest AS imported
+                    INNER JOIN [FM_GEO_DATA] AS forest
+                        ON forest.[FM_ID] = imported.[FM_ID] AND forest.[TYPE_ID] = 1
+                    INNER JOIN [FC_GEO_DATA] AS land ON NOT
+                    (
+                        land.[XMIN97] > forest.[XMAX97] OR land.[XMAX97] < forest.[XMIN97]
+                        OR land.[YMIN97] > forest.[YMAX97] OR land.[YMAX97] < forest.[YMIN97]
+                    )
+                    AND land.[SHAPE97].STIntersects(forest.[SHAPE97]) = 1
+                    WHERE EXISTS (SELECT 1 FROM [FC_VALID_LAND] AS active WHERE active.[SID] = land.[FC_ID])
+                ),
+                relations AS
+                (
+                    SELECT [FC_ID], [FM_ID], MAX([FC_RATIO]) AS [FC_RATIO]
+                    FROM intersections WHERE [FC_RATIO] >= 0.011
+                    GROUP BY [FC_ID], [FM_ID]
+                )
+                INSERT INTO [FCM_CONNECTION] ([FC_ID], [FM_TYPE], [FM_ID], [FC_RATIO], [UPDATETIME])
+                SELECT r.[FC_ID], 1, r.[FM_ID], r.[FC_RATIO], GETDATE()
+                FROM relations AS r
+                WHERE NOT EXISTS
+                (
+                    SELECT 1 FROM [FCM_CONNECTION] AS existing WITH (UPDLOCK, HOLDLOCK)
+                    WHERE existing.[FC_ID] = r.[FC_ID] AND existing.[FM_TYPE] = 1
+                        AND existing.[FM_ID] = r.[FM_ID]
+                );
+                SELECT ROWCOUNT_BIG();", connection, transaction) { CommandTimeout = 3600 };
+            return (long)command.ExecuteScalar();
         }
 
         public class FeatureComparer2 : IComparer

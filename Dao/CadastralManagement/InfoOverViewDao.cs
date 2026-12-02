@@ -10,7 +10,6 @@ using NPOI.OpenXmlFormats.Vml;
 using NPOI.POIFS.Storage;
 using NPOI.SS.Formula.Functions;
 using NPOI.SS.UserModel;
-using NPOI.XSSF.UserModel;
 using ProjNet.CoordinateSystems;
 using System;
 using System.Collections;
@@ -18,9 +17,9 @@ using System.Collections.Generic;
 using System.Data;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.RegularExpressions;
 using TestShapeFile;
-using static Cadastral.Dao.ChangeEvent.ChangeEventDao;
 using static Cadastral.InfoOverViewModel;
 
 namespace Cadastral.Dao.InfoOverView
@@ -314,550 +313,352 @@ namespace Cadastral.Dao.InfoOverView
 
             return data;
         }
-        public InfoOverViewModel.FromFileReqRes QueryLandListFromFile(IFormFile[] files, string out_path)
+        public BatchImportResult QueryLandListFromFile(IFormFile[] files)
         {
-            InfoOverViewModel.FromFileReqRes data = new InfoOverViewModel.FromFileReqRes();
+            var rows = ReadBatchRows(files);
+            var result = new BatchImportResult
+            {
+                dlist = new List<QueryLandData>(),
+                ulist = rows
+            };
 
+            using var connection = new SqlConnection(ConnectionString);
+            connection.Open();
+
+            var counties = ReadBatchCodes(connection,
+                "SELECT DISTINCT [COUNTY] AS [Code], [COUNTY_C] AS [Name] FROM [FC_C_COUNTY]");
+            var townsByCounty = new Dictionary<string, List<BatchCode>>();
+            var sectionsByCounty = new Dictionary<string, List<BatchSection>>();
+
+            foreach (var row in rows)
+            {
+                row.MatchDetail = MatchBatchRow(connection, row, counties, townsByCounty, sectionsByCounty, out var parcel);
+                if (parcel == null)
+                {
+                    row.Status = "失敗";
+                    result.ErrorCount++;
+                    continue;
+                }
+
+                row.Status = "成功";
+                result.dlist.Add(parcel);
+                result.CorrectCount++;
+            }
+            return result;
+        }
+
+        private static List<BatchImportRow> ReadBatchRows(IFormFile[] files)
+        {
+            if (files == null || files.Length != 1 || files[0].Length == 0)
+                throw new InvalidDataException("請選擇一份地籍查詢清單。");
+
+            string extension = Path.GetExtension(files[0].FileName);
+            if (!string.Equals(extension, ".xls", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(extension, ".xlsx", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("請上傳 .xls 或 .xlsx 的地籍查詢清單。");
+
+            var rows = new List<BatchImportRow>();
             try
             {
-                // WriteLog("存檔開始");
-                String filepath = ExportLandFileSave(files, out_path);
-                if (filepath == "") return data;
-
-                Filedata d = ReadExcelAsTableNPOI(filepath);
-                // WriteLog("存檔結束");
-                if (d.filecolerror == true) return data;
-
-                data.dlist = new List<InfoOverViewModel.QueryLandData>();
-                data.ulist = new List<InfoOverViewModel.QueryLandData>();
-                data.CorrectCount = 0;
-                data.ErrorCount = 0;
-
-                DataTable dt = d.table;
-
-                foreach (DataRow rd in dt.Rows)
+                using var stream = files[0].OpenReadStream();
+                using var workbook = WorkbookFactory.Create(stream);
+                var sheet = workbook.GetSheetAt(0);
+                var formatter = new DataFormatter(System.Globalization.CultureInfo.InvariantCulture)
                 {
-                    InfoOverViewModel.QueryLandData tmp = new InfoOverViewModel.QueryLandData();
-                    tmp.Status = "成功";
-                    tmp.CountyName = rd["County"].ToString();
-                    tmp.TownName = rd["Town"].ToString();
-                    tmp.LandName = rd["LandName"].ToString();
-                    tmp.Pm_pc = rd["LandNo"].ToString();
+                    UseCachedValuesForFormulaCells = true
+                };
 
-                    data.ulist.Add(tmp);
-                }
+                var header = sheet.GetRow(0);
+                if (header == null || Enumerable.Range(0, 4).Any(column => ReadBatchCell(formatter, header, column).Length == 0) ||
+                    header.Cells.Any(cell => cell.ColumnIndex >= 4 && formatter.FormatCellValue(cell).Trim().Length > 0))
+                    throw new InvalidDataException("清單第一列須依序包含縣市、鄉鎮、地段、地號四個欄位。");
 
-                // WriteLog("代碼開始");
-                // 檢查代碼及統一換成代碼表
-                CheckandSetCode(d.table);
-
-                // WriteLog("代碼結束");
-
-                // WriteLog("查詢開始");
-                int count = 0;
-                foreach (DataRow rd in dt.Rows)
+                for (int index = 1; index <= sheet.LastRowNum; index++)
                 {
-                    string insert = rd["NeedInsert"].ToString();
-                    if (insert == "0") {
-                        data.ErrorCount++;
-                        data.ulist[count].Status = "失敗";
-                        count++;
-                        continue;
-                    }
+                    var row = sheet.GetRow(index);
+                    if (row == null) continue;
 
-                    string strSQL = string.Empty;
+                    var values = Enumerable.Range(0, 4).Select(column => ReadBatchCell(formatter, row, column)).ToArray();
+                    if (values.All(string.IsNullOrWhiteSpace)) continue;
 
-                    strSQL = string.Format(@"
-                        SELECT [SID], [COUNTY_C], [TOWN_C], [PM_NO], [PC_NO], [SEC_C], [SEC_C_SUB], [LAND_CODE], [SHAPE84].STAsText() as WKT 
-                        FROM [FC_NOW_LAND_TEMP_84] 
-                        WHERE [COUNTY_CODE]=@COUNTY AND [SC_NO]=@SC_NO AND [LAND_NUMBER]=@LAND_NUMBER
-                    ");
-
-                    List<SqlParameter> p = new List<SqlParameter>();
-
-                    string[] lnos = rd["LandNo"].ToString().Split('-');
-                    string landno = "";
-
-                    if (lnos.Length == 2)
+                    rows.Add(new BatchImportRow
                     {
-                        lnos[0] = lnos[0].PadLeft(4, '0');
-                        lnos[1] = lnos[1].PadLeft(4, '0');
-
-                        landno = lnos[0] + lnos[1];
-                    }
-                    else if (lnos.Length == 1)
-                    {
-                        lnos[0] = lnos[0].PadLeft(4, '0');
-
-                        landno = lnos[0] + "0000";
-                    }
-                    else
-                    {
-                        data.ulist[count].Status = "失敗";
-                        data.ErrorCount++;
-                        count++;
-                        continue;
-                    }
-
-                    SqlParameter county = new SqlParameter("@COUNTY", SqlDbType.Char, 1);
-                    county.Value = rd["County"].ToString();
-                    p.Add(county);
-
-                    if (!ShouldIgnoreTownForBatch(rd["County"].ToString()))
-                    {
-                        strSQL += " AND [TOWN_CODE]=@TOWN";
-                        SqlParameter town = new SqlParameter("@TOWN", SqlDbType.Char, 2);
-                        town.Value = rd["Town"].ToString();
-                        p.Add(town);
-                    }
-
-                    SqlParameter scno = new SqlParameter("@SC_NO", SqlDbType.Char, 4);
-                    scno.Value = rd["LandName"].ToString();
-                    p.Add(scno);
-
-                    SqlParameter landnumber = new SqlParameter("@LAND_NUMBER", SqlDbType.Char, 8);
-                    landnumber.Value = landno;
-                    p.Add(landnumber);
-
-                    DataTable dt2 = baseDao.getDataTable(strSQL, p.ToArray());
-
-                    foreach (DataRow r in dt2.Rows)
-                    {
-                        InfoOverViewModel.QueryLandData tmp = new InfoOverViewModel.QueryLandData();
-                        tmp.Sid = r["SID"].ToString();
-                        tmp.CountyName = r["COUNTY_C"].ToString();
-                        tmp.TownName = r["TOWN_C"].ToString();
-                        tmp.Pm_pc = r["PM_NO"].ToString() + "-" + r["PC_NO"].ToString();
-                        tmp.Wkt = r["WKT"].ToString();
-
-                        string landname = "";
-                        landname += r["SEC_C"].ToString() == "" ? "" : r["SEC_C"].ToString() + "段";
-                        landname += r["SEC_C_SUB"].ToString() == "" ? "" : r["SEC_C_SUB"].ToString() + "小段";
-
-                        tmp.LandName = landname;
-
-                        data.dlist.Add(tmp);
-
-                        data.CorrectCount++;
-                    }
-
-                    if (dt2.Rows.Count == 0)
-                    {
-                        data.ulist[count].Status = "失敗";
-                        data.ErrorCount++;
-                    }
-                    count++;
+                        ExcelRow = index + 1,
+                        CountyName = values[0],
+                        TownName = values[1],
+                        LandName = values[2],
+                        Pm_pc = values[3]
+                    });
                 }
-                //  WriteLog("查詢結束");
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!(ex is InvalidDataException))
             {
-                baseDao.WriteLog(ex.ToString());
+                throw new InvalidDataException("無法讀取 Excel，請確認檔案可開啟並使用地籍查詢清單格式。", ex);
             }
 
-            return data;
-        }
-        private static bool ShouldIgnoreTownForBatch(string countyCode)
-        {
-            return string.Equals(countyCode, "O", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(countyCode, "I", StringComparison.OrdinalIgnoreCase);
+            if (rows.Count == 0)
+                throw new InvalidDataException("清單中沒有可比對的資料列。");
+
+            return rows;
         }
 
-        public void CheckandSetCode(DataTable dt)
+        private static string ReadBatchCell(DataFormatter formatter, IRow row, int column)
         {
-            foreach (DataRow r in dt.Rows)
-            {
-                if (r["NeedInsert"].ToString() == "0") continue;
-
-                string county = r["County"].ToString().Trim().Replace("台", "臺");
-                string town = r["Town"].ToString().Trim();
-                string sec = r["LandName"].ToString().Trim();
-
-                // 判斷是否縣市是否要取代碼
-                System.Text.RegularExpressions.Match countychk = Regex.Match(county, @"^[A-Za-z]+$");
-                if (countychk.Success != true)
-                {
-                    county = GetCountyCode(county);
-                }
-                else
-                {
-                    // 判斷縣市代碼是否正確
-                    county = CheckCountyCode(county.ToUpperInvariant());
-                }
-
-                // 名稱及代碼皆先轉成縣市代碼，再套用新竹市、嘉義市的鄉鎮例外。
-                bool ignoreTown = ShouldIgnoreTownForBatch(county);
-                // 判斷鄉鎮是否要取代碼
-                System.Text.RegularExpressions.Match townchk = Regex.Match(town, @"^[0-9]+$");
-                if (ignoreTown)
-                {
-                    town = "";
-                }
-                else if (townchk.Success != true)
-                {
-                    town = GetTownCode(county, town);
-                }
-                else
-                {
-                    // 判斷鄉鎮代碼是否正確
-                    town = CheckTownCode(county, town);
-                }
-
-                // 判斷地段是否要取代碼
-                System.Text.RegularExpressions.Match secchk = Regex.Match(sec, @"^[0-9]+$");
-                if (secchk.Success != true)
-                {
-                    sec = GetSecCode(sec, county, town);
-                }
-                else
-                {
-                    // 判斷地段代碼是否正確
-                    sec = CheckSecCode(sec, county, town);
-                }
-
-                if (county == "" || (!ignoreTown && town == "") || sec == "")
-                {
-                    // 沒有找到代碼或代碼不正確不輸入進資料庫
-                    r["NeedInsert"] = "0";
-                }
-                else
-                {
-                    // 替換成代碼
-                    r["County"] = county;
-                    r["Town"] = town;
-                    r["LandName"] = sec;
-                }
-            }
+            var cell = row.GetCell(column);
+            return cell == null ? "" : formatter.FormatCellValue(cell).Trim();
         }
-        public String ExportLandFileSave(IFormFile[] files, string out_path)
+
+        private static string MatchBatchRow(SqlConnection connection, BatchImportRow row, List<BatchCode> counties,
+            Dictionary<string, List<BatchCode>> townsByCounty, Dictionary<string, List<BatchSection>> sectionsByCounty,
+            out QueryLandData parcel)
         {
-            String fname = "";
+            parcel = null;
+            if (row.CountyName.Length == 0) return "缺少必填欄位：縣市。";
 
-            foreach (var file in files)
+            var countyMatches = Regex.IsMatch(row.CountyName, @"^[A-Za-z]+$")
+                ? counties.Where(item => string.Equals(item.Code, row.CountyName, StringComparison.OrdinalIgnoreCase))
+                    .Select(item => item.Code).Distinct().ToArray()
+                : MatchBatchCodes(counties, row.CountyName);
+            if (countyMatches.Length == 0) return "查無此縣市名稱或代碼。";
+            if (countyMatches.Length > 1) return "縣市名稱對應多個代碼，請填寫縣市代碼。";
+
+            string county = countyMatches[0];
+            // 新竹市、嘉義市的批次精確比對原本允許不填鄉鎮。
+            bool ignoreTown = county == "O" || county == "I";
+            if (!ignoreTown && row.TownName.Length == 0) return "缺少必填欄位：鄉鎮市區。";
+
+            string town = null;
+            if (row.TownName.Length > 0)
             {
-                if (file.Length > 0)
+                if (!townsByCounty.TryGetValue(county, out var towns))
                 {
-                    string in_path = $"Files\\Temp\\";
-                    string path = Path.Combine(out_path, in_path);
-                    if (!Directory.Exists(path))
-                    {
-                        Directory.CreateDirectory(path);
-                    }
-
-                    string filename = file.FileName;
-                    filename = Path.GetFileName(file.FileName);
-
-                    var allowedExt = new[] { ".xls", ".xlsx" };
-                    var ext = Path.GetExtension(filename).ToLower();
-                    if (!allowedExt.Contains(ext))
-                    {
-                        WriteLog("不允許的檔案類型: " + ext);
-                        continue;
-                    }
-
-                    using (var stream = new FileStream(Path.Combine(path, filename), FileMode.Create))
-                    {
-                        file.CopyTo(stream);
-                    };
-
-                    fname = Path.Combine(path, filename);
+                    towns = ReadBatchCodes(connection,
+                        "SELECT DISTINCT [TOWN] AS [Code], [TOWN_C] AS [Name] FROM [FC_C_TOWN] WHERE [COUNTY]=@COUNTY",
+                        CountyParameter(county));
+                    townsByCounty.Add(county, towns);
                 }
+                var townMatches = Regex.IsMatch(row.TownName, @"^[0-9]+$")
+                    ? towns.Where(item => item.Code == row.TownName.PadLeft(2, '0')).Select(item => item.Code).Distinct().ToArray()
+                    : MatchBatchCodes(towns, row.TownName);
+                if (!ignoreTown && townMatches.Length == 0) return "此縣市查無該鄉鎮市區名稱或代碼。";
+                if (!ignoreTown && townMatches.Length > 1) return "鄉鎮市區名稱對應多個代碼，請填寫鄉鎮市區代碼。";
+                if (townMatches.Length == 1) town = townMatches[0];
             }
-            return fname;
+
+            if (row.LandName.Length == 0) return "缺少必填欄位：地段。";
+            if (!sectionsByCounty.TryGetValue(county, out var sections))
+            {
+                // 既有地籍關聯以 UNIT_CODE + TOWN_CODE 組成 UNIT，鄉鎮代碼位於末兩碼。
+                sections = ReadBatchTable(connection, @"
+                    SELECT [SEC], [SEC_C], [SEC_C_SUB], RIGHT(RTRIM([UNIT]), 2) AS [TOWN]
+                    FROM [FC_C_SEC_CODE] WHERE [COUNTY]=@COUNTY", CountyParameter(county))
+                    .AsEnumerable()
+                    .Select(record => new BatchSection(record["SEC"].ToString().Trim(), record["TOWN"].ToString(),
+                        FormatBatchSection(record["SEC_C"].ToString(), record["SEC_C_SUB"].ToString()),
+                        !string.IsNullOrWhiteSpace(record["SEC_C_SUB"].ToString())))
+                    .Distinct()
+                    .OrderBy(item => item.Name, StringComparer.Ordinal)
+                    .ThenBy(item => item.Code, StringComparer.Ordinal)
+                    .ToList();
+                sectionsByCounty.Add(county, sections);
+            }
+
+            var scopedSections = ignoreTown ? sections : sections.Where(item => item.Town == town).ToList();
+            bool useCode = Regex.IsMatch(row.LandName, @"^[0-9]+$");
+            string sectionInput = useCode ? row.LandName.PadLeft(4, '0') :
+                row.LandName.EndsWith("段", StringComparison.Ordinal) ? row.LandName : row.LandName + "段";
+
+            var sectionMatches = useCode
+                ? scopedSections.Where(item => item.Code == sectionInput).ToArray()
+                : MatchBatchNames(scopedSections.Where(item => item.Name.Length > 0), sectionInput, item => item.Name);
+            var sectionCodes = sectionMatches.Select(item => item.Code).Distinct().ToArray();
+            string area = ignoreTown ? "此縣市" : "此鄉鎮市區";
+            if (sectionCodes.Length > 1)
+                return "地段對應多個代碼，請確認：" + ListBatchSections(sectionMatches) + "。";
+
+            (BatchSection Section, int Distance)[] candidates = Array.Empty<(BatchSection, int)>();
+            if (sectionCodes.Length == 0)
+            {
+                if (!useCode)
+                {
+                    if (ignoreTown && town == null && row.TownName.Length > 0)
+                        return "查無相符地段或小段，請確認鄉鎮市區名稱或代碼後再查詢候選。";
+
+                    // 特例城市有可辨識的鄉鎮時，候選仍只取自該鄉鎮。
+                    var suggestionScope = ignoreTown && town != null
+                        ? scopedSections.Where(item => item.Town == town)
+                        : scopedSections;
+                    candidates = FindBatchSectionSuggestions(sectionInput, suggestionScope);
+                }
+                if (candidates.Length == 0)
+                    return area + (useCode ? "查無該地段代碼。" : "查無該地段或小段。");
+            }
+
+            string candidateDetail = candidates.Length == 0 ? "" :
+                "候選：" + ListBatchSections(candidates.Select(item => item.Section)) + "。";
+            if (row.Pm_pc.Length == 0) return "缺少必填欄位：地號。" + candidateDetail;
+            if (!Regex.IsMatch(row.Pm_pc, @"^[0-9]{1,4}(?:-[0-9]{1,4})?$"))
+                return "地號格式有誤，請填寫母號或母號-子號，例如 123 或 123-4。" + candidateDetail;
+
+            var parts = row.Pm_pc.Split('-');
+            string landNumber = parts[0].PadLeft(4, '0') + (parts.Length == 2 ? parts[1].PadLeft(4, '0') : "0000");
+            DataTable matchedParcels;
+            BatchSection adopted = null;
+            if (candidates.Length > 0)
+            {
+                matchedParcels = null;
+                foreach (var candidate in candidates.TakeWhile(item => item.Distance == candidates[0].Distance))
+                {
+                    var section = candidate.Section;
+                    var candidateParcels = ReadBatchParcels(connection, county,
+                        string.IsNullOrEmpty(section.Town) ? null : section.Town, section.Code, landNumber);
+                    if (candidateParcels.Rows.Count == 0) continue;
+
+                    matchedParcels = candidateParcels;
+                    adopted = section;
+                    break;
+                }
+                if (adopted == null) return "差異最小的候選地段在目前地籍版本查無該地號。" + candidateDetail;
+            }
+            else
+            {
+                matchedParcels = ReadBatchParcels(connection, county, ignoreTown ? null : town, sectionCodes[0], landNumber);
+                if (matchedParcels.Rows.Count == 0) return "此地段在目前地籍版本查無該地號。";
+            }
+
+            if (matchedParcels.AsEnumerable().Select(record => record["SID"]).Distinct().Skip(1).Any())
+                return "地段與地號對應多筆地籍，請確認資料。" + candidateDetail;
+
+            var record = matchedParcels.Rows[0];
+            parcel = new QueryLandData
+            {
+                Sid = record["SID"].ToString(),
+                CountyName = record["COUNTY_C"].ToString(),
+                TownName = record["TOWN_C"].ToString(),
+                LandName = FormatBatchSection(record["SEC_C"].ToString(), record["SEC_C_SUB"].ToString()),
+                Pm_pc = record["PM_NO"].ToString() + "-" + record["PC_NO"].ToString(),
+                Wkt = record["WKT"].ToString()
+            };
+            if (adopted != null)
+                return $"採用：{adopted.Name}（{adopted.Code}）。" + candidateDetail;
+
+            return !useCode && !sectionMatches.Any(item => item.Name == sectionInput)
+                ? "地段依異體字命中：" + ListBatchSections(sectionMatches) + "。"
+                : "";
         }
-        public Filedata ReadExcelAsTableNPOI(string fileName)
+
+        private sealed record BatchCode(string Code, string Name);
+        private sealed record BatchSection(string Code, string Town, string Name, bool HasSubsection);
+
+        private static DataTable ReadBatchParcels(SqlConnection connection, string county, string town, string sectionCode, string landNumber)
         {
-            using (FileStream fs = new FileStream(fileName, FileMode.Open))
-            {
-                XSSFWorkbook wb = new XSSFWorkbook(fs);
-                ISheet sheet = wb.GetSheetAt(0);
-                DataTable table = new DataTable();
-                //由第二列取標題做為欄位名稱
-                IRow headerRow = sheet.GetRow(1);
-
-                Filedata filedata = new Filedata();
-
-                // 欄位超出限制
-                int DataCellCount = headerRow.LastCellNum;
-                if (DataCellCount != 4)
-                {
-                    filedata.filecolerror = true;
-                    filedata.table = table;
-
-                    return filedata;
-                }
-
-                int cellCount = 4; // 讀取欄位
-                table.Columns.Add(new DataColumn("County"));
-                table.Columns.Add(new DataColumn("Town"));
-                table.Columns.Add(new DataColumn("LandName"));
-                table.Columns.Add(new DataColumn("LandNo"));
-                table.Columns.Add(new DataColumn("NeedInsert"));
-
-                // 略過第零列(標題列)，一直處理至最後一列
-                int errorline = -1;
-                for (int i = (sheet.FirstRowNum + 1); i <= sheet.LastRowNum; i++)
-                {
-                    IRow row = sheet.GetRow(i);
-                    if (row == null)
-                    {
-                        errorline = i;
-                        break;
-                    }
-                    DataRow dataRow = table.NewRow();
-                    // 依先前取得的欄位數逐一設定欄位內容
-                    for (int j = row.FirstCellNum; j < cellCount; j++)
-                    {
-                        if (j == -1)
-                        {
-                            break;
-                        }
-                        else if (row.GetCell(j) != null)
-                        {
-                            row.GetCell(j).SetCellType(CellType.String);
-                            //如要針對不同型別做個別處理，可善用.CellType判斷型別
-                            //再用.StringCellValue, .DateCellValue, .NumericCellValue...取值
-                            //此處只簡單轉成字串
-                            dataRow[j] = row.GetCell(j).StringCellValue.Trim();
-                        }
-                    }
-
-                    // 鄉鎮是否必填，在縣市名稱轉為代碼後由 CheckandSetCode 判斷。
-                    if (dataRow[0].ToString() == "" || dataRow[2].ToString() == "" || dataRow[3].ToString() == "")
-                    {
-                        dataRow[4] = "0"; // 必填項為空 不進資料庫
-                    }
-                    else
-                    {
-                        dataRow[4] = "1"; // 預設正常進資料庫
-                    }
-
-                    table.Rows.Add(dataRow);
-                }
-
-                filedata.filecolerror = false;
-                filedata.table = table;
-
-                return filedata;
-            }
+            return ReadBatchTable(connection, @"
+                SELECT [SID], [COUNTY_C], [TOWN_C], [PM_NO], [PC_NO], [SEC_C], [SEC_C_SUB], [SHAPE84].STAsText() AS [WKT]
+                FROM [FC_NOW_LAND_TEMP_84]
+                WHERE [COUNTY_CODE]=@COUNTY AND [SC_NO]=@SC_NO AND [LAND_NUMBER]=@LAND_NUMBER
+                    AND (@TOWN IS NULL OR [TOWN_CODE]=@TOWN)",
+                CountyParameter(county),
+                new SqlParameter("@SC_NO", SqlDbType.Char, 4) { Value = sectionCode },
+                new SqlParameter("@LAND_NUMBER", SqlDbType.Char, 8) { Value = landNumber },
+                new SqlParameter("@TOWN", SqlDbType.Char, 2) { Value = (object)town ?? DBNull.Value });
         }
-        // 取得縣市編碼
-        public string GetCountyCode(string cstr)
+
+        private static string FormatBatchSection(string section, string subsection)
         {
-            string ccode = "";
-
-            try
-            {
-                string strSQL = @"
-                    SELECT * 
-                    FROM [FC_C_COUNTY]
-                    WHERE [FC_C_COUNTY].[COUNTY_C]=@county;
-                ";
-
-                List<SqlParameter> p = new List<SqlParameter>();
-
-                p.Add(new SqlParameter("@county", cstr));
-
-                DataTable dt = baseDao.getDataTable(strSQL, p.ToArray());
-
-                if (dt.Rows.Count > 0)
-                {
-                    ccode = dt.Rows[0]["COUNTY"].ToString();
-                }
-            }
-            catch (Exception ex)
-            {
-                baseDao.WriteLog(ex.StackTrace.ToString());
-            }
-
-            return ccode;
+            section = section.Trim();
+            subsection = subsection.Trim();
+            return (section.Length == 0 ? "" : section + "段") + (subsection.Length == 0 ? "" : subsection + "小段");
         }
-        // 檢查縣市邊碼
-        public string CheckCountyCode(string cstr)
+
+        private static string[] MatchBatchCodes(IEnumerable<BatchCode> codes, string input)
         {
-            string ccode = "";
-
-            try
-            {
-                string strSQL = @"
-                    SELECT * 
-                    FROM [FC_C_COUNTY]
-                    WHERE [FC_C_COUNTY].[COUNTY]=@county;
-                ";
-
-                List<SqlParameter> p = new List<SqlParameter>();
-
-                p.Add(new SqlParameter("@county", cstr));
-
-                DataTable dt = baseDao.getDataTable(strSQL, p.ToArray());
-
-                if (dt.Rows.Count > 0)
-                {
-                    ccode = dt.Rows[0]["COUNTY"].ToString();
-                }
-            }
-            catch (Exception ex)
-            {
-                baseDao.WriteLog(ex.StackTrace.ToString());
-            }
-
-            return ccode;
+            return MatchBatchNames(codes, input, item => item.Name).Select(item => item.Code).Distinct().ToArray();
         }
-        // 取得鄉鎮編碼
-        public string GetTownCode(string county, string tstr)
+
+        private static T[] MatchBatchNames<T>(IEnumerable<T> items, string input, Func<T, string> getName)
         {
-            string tcode = "";
+            var exact = items.Where(item => getName(item) == input).ToArray();
+            if (exact.Length > 0) return exact;
 
-            try
-            {
-                string strSQL = @"
-                    SELECT [FC_C_TOWN].[COUNTY], [FC_C_TOWN].[TOWN]
-                    FROM [FC_C_COUNTY]
-                    INNER JOIN [FC_C_TOWN] on [FC_C_TOWN].[COUNTY] = [FC_C_COUNTY].[COUNTY] 
-                    WHERE [FC_C_COUNTY].[COUNTY]=@county and [FC_C_TOWN].[TOWN_C]=@town 
-                ";
-
-                List<SqlParameter> p = new List<SqlParameter>();
-
-                p.Add(new SqlParameter("@county", county));
-                p.Add(new SqlParameter("@town", tstr));
-
-                DataTable dt = baseDao.getDataTable(strSQL, p.ToArray());
-
-                if (dt.Rows.Count > 0)
-                {
-                    tcode = dt.Rows[0]["TOWN"].ToString();
-                }
-            }
-            catch (Exception ex)
-            {
-                baseDao.WriteLog(ex.StackTrace.ToString());
-            }
-
-            return tcode;
+            string normalizedInput = NormalizeBatchName(input);
+            return items.Where(item => NormalizeBatchName(getName(item)) == normalizedInput).ToArray();
         }
-        public string CheckTownCode(string county, string tstr)
+
+        private static string NormalizeBatchName(string name)
         {
-            string tcode = "";
-
-            try
-            {
-                string strSQL = @"
-                    SELECT [FC_C_TOWN].[COUNTY], [FC_C_TOWN].[TOWN]
-                    FROM [FC_C_COUNTY]
-                    INNER JOIN [FC_C_TOWN] on [FC_C_TOWN].[COUNTY] = [FC_C_COUNTY].[COUNTY] 
-                    WHERE [FC_C_COUNTY].[COUNTY]=@county and [FC_C_TOWN].[TOWN]=@town 
-                ";
-
-                List<SqlParameter> p = new List<SqlParameter>();
-
-                p.Add(new SqlParameter("@county", county));
-                p.Add(new SqlParameter("@town", tstr));
-
-                DataTable dt = baseDao.getDataTable(strSQL, p.ToArray());
-
-                if (dt.Rows.Count > 0)
-                {
-                    tcode = dt.Rows[0]["TOWN"].ToString();
-                }
-            }
-            catch (Exception ex)
-            {
-                baseDao.WriteLog(ex.StackTrace.ToString());
-            }
-
-            return tcode;
+            return name.Trim().Replace('台', '臺');
         }
-        // 取得地段編碼
-        public string GetSecCode(string sstr, string county, string town)
+
+        private static (BatchSection Section, int Distance)[] FindBatchSectionSuggestions(string input, IEnumerable<BatchSection> sections)
         {
-            string scode = "";
-            bool ignoreTown = ShouldIgnoreTownForBatch(county);
-            if (string.IsNullOrEmpty(county) || (!ignoreTown && string.IsNullOrEmpty(town))) return scode;
+            const int maxEdits = 3;
+            string normalized = NormalizeBatchName(input);
+            bool hasSubsection = normalized.EndsWith("小段", StringComparison.Ordinal) && normalized[..^2].Contains('段');
+            int suffixLength = hasSubsection ? 2 : 1;
+            var inputName = normalized[..^suffixLength].EnumerateRunes().ToArray();
+            if (inputName.Length < 2) return Array.Empty<(BatchSection, int)>();
 
-            try
-            {
-                string strSQL = @"
-                    SELECT DISTINCT [SEC]
-                    FROM [FC_C_SEC_CODE] 
-                    WHERE [COUNTY]=@county AND (@IgnoreTown=1 OR [UNIT] LIKE '%' + @town + '%')
-                        AND [SEC_C]=@SEC_C AND [SEC_C_SUB]=@SEC_C_SUB;
-                ";
-
-                List<SqlParameter> p = new List<SqlParameter>();
-
-                p.Add(new SqlParameter("@county", county));
-                p.Add(new SqlParameter("@town", town ?? ""));
-                p.Add(new SqlParameter("@IgnoreTown", SqlDbType.Bit) { Value = ignoreTown });
-
-                //判斷是否有小段
-                bool hassub = sstr.IndexOf("小段") >= 0;
-                if (hassub == true)
-                {
-                    string[] subs = sstr.Split("小段");
-                    string[] main = subs[0].Split("段");
-
-                    p.Add(new SqlParameter("@SEC_C_SUB", main[1]));
-                    p.Add(new SqlParameter("@SEC_C", main[0]));
-                }
-                else
-                {
-                    string[] main = sstr.Split("段");
-
-                    p.Add(new SqlParameter("@SEC_C_SUB", ""));
-                    p.Add(new SqlParameter("@SEC_C", main[0]));
-                }
-
-                DataTable dt = baseDao.getDataTable(strSQL, p.ToArray());
-
-                // 同名地段須唯一；新竹市、嘉義市以外保留鄉鎮條件。
-                if (dt.Rows.Count == 1)
-                {
-                    scode = dt.Rows[0]["SEC"].ToString();
-                }
-            }
-            catch (Exception ex)
-            {
-                baseDao.WriteLog(ex.StackTrace.ToString());
-            }
-
-            return scode;
+            return sections.Where(item => item.HasSubsection == hasSubsection && item.Name.Length > suffixLength)
+                .Select(item => (Section: item, Name: NormalizeBatchName(item.Name)[..^suffixLength].EnumerateRunes().ToArray()))
+                .Where(item => Math.Abs(inputName.Length - item.Name.Length) <= maxEdits)
+                .Select(item => (Section: item.Section, Distance: GetBatchEditDistance(inputName, item.Name)))
+                .Where(item => item.Distance <= maxEdits)
+                .OrderBy(item => item.Distance)
+                .ThenBy(item => item.Section.Code, StringComparer.Ordinal)
+                .ThenBy(item => item.Section.Town, StringComparer.Ordinal)
+                .ThenBy(item => item.Section.Name, StringComparer.Ordinal)
+                .ToArray();
         }
-        public string CheckSecCode(string sstr, string county, string town)
+
+        private static int GetBatchEditDistance(Rune[] input, Rune[] candidate)
         {
-            string scode = "";
-            bool ignoreTown = ShouldIgnoreTownForBatch(county);
-            if (string.IsNullOrEmpty(county) || (!ignoreTown && string.IsNullOrEmpty(town))) return scode;
+            // 編輯距離以新增、刪除或替換一個 Unicode 字元各計一次。
+            var previous = new int[candidate.Length + 1];
+            var current = new int[previous.Length];
+            for (int column = 0; column < previous.Length; column++)
+                previous[column] = column;
 
-            try
+            for (int row = 1; row <= input.Length; row++)
             {
-                string strSQL = @"
-                    SELECT DISTINCT [SEC]
-                    FROM [FC_C_SEC_CODE] 
-                    WHERE [COUNTY]=@county AND (@IgnoreTown=1 OR [UNIT] LIKE '%' + @town + '%') AND [SEC]=@SEC;
-                ";
-
-                List<SqlParameter> p = new List<SqlParameter>();
-
-                p.Add(new SqlParameter("@county", county));
-                p.Add(new SqlParameter("@town", town ?? ""));
-                p.Add(new SqlParameter("@IgnoreTown", SqlDbType.Bit) { Value = ignoreTown });
-                p.Add(new SqlParameter("@SEC", sstr));
-
-
-                DataTable dt = baseDao.getDataTable(strSQL, p.ToArray());
-
-                if (dt.Rows.Count == 1)
+                current[0] = row;
+                for (int column = 1; column <= candidate.Length; column++)
                 {
-                    scode = dt.Rows[0]["SEC"].ToString();
+                    int replace = previous[column - 1] + (input[row - 1] == candidate[column - 1] ? 0 : 1);
+                    int insertOrDelete = Math.Min(current[column - 1], previous[column]) + 1;
+                    current[column] = Math.Min(replace, insertOrDelete);
                 }
+                (previous, current) = (current, previous);
             }
-            catch (Exception ex)
-            {
-                baseDao.WriteLog(ex.StackTrace.ToString());
-            }
+            return previous[candidate.Length];
+        }
 
-            return scode;
+        private static string ListBatchSections(IEnumerable<BatchSection> sections)
+        {
+            const int limit = 5;
+            var labels = sections.Select(item => $"{item.Name}（{item.Code}）").Distinct()
+                .Take(limit + 1).ToArray();
+            return string.Join("、", labels.Take(limit)) + (labels.Length > limit ? "等" : "");
+        }
+
+        private static SqlParameter CountyParameter(string county)
+        {
+            return new SqlParameter("@COUNTY", SqlDbType.Char, 1) { Value = county };
+        }
+
+        private static List<BatchCode> ReadBatchCodes(SqlConnection connection, string sql, params SqlParameter[] parameters)
+        {
+            return ReadBatchTable(connection, sql, parameters).AsEnumerable()
+                .Select(record => new BatchCode(record["Code"].ToString().Trim(), record["Name"].ToString().Trim())).ToList();
+        }
+
+        private static DataTable ReadBatchTable(SqlConnection connection, string sql, params SqlParameter[] parameters)
+        {
+            using var command = new SqlCommand(sql, connection);
+            command.Parameters.AddRange(parameters);
+            using var reader = command.ExecuteReader();
+            var table = new DataTable();
+            table.Load(reader);
+            return table;
         }
         public InfoOverViewModel.LandBaseInfo GetLandBaseInfoData(InfoOverViewModel.PostQuery _postdata)
         {
@@ -1389,42 +1190,21 @@ namespace Cadastral.Dao.InfoOverView
 
             return data;
         }
-        public List<string> GetMergeAssociateLandMaps(InfoOverViewModel.PostQuery _postdata)
+        public DataTable GetMergeAssociateLandMaps(InfoOverViewModel.PostQuery _postdata)
         {
-            List<string> wkts = new List<string>();
-
-            try
-            {
-                string strSQL = string.Empty;
-
-                strSQL = string.Format(@"
-                    SELECT ([FC_GEO_DATA].[SHAPE97]).STAsText() as WKT 
-                    FROM [FCM_CONNECTION]
-                    INNER JOIN [FC_GEO_DATA] on [FC_GEO_DATA].[FC_ID] = [FCM_CONNECTION].[FC_ID] 
-                    INNER JOIN [FM_FORESTRY_DATA] on [FM_FORESTRY_DATA].[SID] = [FCM_CONNECTION].[FM_ID] 
-                    WHERE [FCM_CONNECTION].[FM_TYPE]='1' AND [FM_FORESTRY_DATA].[WKNG]=@WKNG  AND [FCM_CONNECTION].[FC_RATIO] > 0.01 AND [FCM_CONNECTION].[FC_ID] IN (SELECT [SID] FROM [FC_VALID_LAND])
-                ");
-
-                List<SqlParameter> p = new List<SqlParameter>();
-                p.Add(new SqlParameter("@SID", _postdata.Sid));
-                p.Add(new SqlParameter("@WKNG", _postdata.Wkng));
-
-                DataTable dt = baseDao.getDataTable(strSQL, p.ToArray());
-
-                foreach (DataRow r in dt.Rows)
-                {
-                    wkts.Add(r["WKT"].ToString());
-                }
-
-                dt = new DataTable();
-            }
-            catch (Exception ex)
-            {
-                baseDao.WriteLog(ex.ToString());
-            }
-
-            return wkts;
+            const string sql = @"
+                SELECT geo.[SHAPE97].STAsText() AS WKT, forest.[WKNG], forest.[DIST],
+                    wkng.[NAME] AS [WKNG_C], dist.[NAME] AS [DIST_C]
+                FROM [FCM_CONNECTION] association
+                INNER JOIN [FC_GEO_DATA] geo ON geo.[FC_ID]=association.[FC_ID]
+                INNER JOIN [FM_FORESTRY_DATA] forest ON forest.[SID]=association.[FM_ID]
+                LEFT JOIN [FM_C_WKNG] wkng ON wkng.[WID]=forest.[WKNG] AND wkng.[DIST]=forest.[DIST]
+                LEFT JOIN [FM_C_DIST] dist ON dist.[DID]=forest.[DIST]
+                WHERE association.[FM_TYPE]='1' AND forest.[WKNG]=@WKNG AND association.[FC_RATIO]>0.01
+                    AND association.[FC_ID] IN (SELECT [SID] FROM [FC_VALID_LAND])";
+            return baseDao.getDataTable(sql, new[] { new SqlParameter("@WKNG", _postdata.Wkng) });
         }
+
         public List<InfoOverViewModel.AssociateOption> GetAssociateOptionMaps(InfoOverViewModel.PostAssociateOption _postData)
         {
             List<InfoOverViewModel.AssociateOption> data = new List<InfoOverViewModel.AssociateOption>();
@@ -1434,7 +1214,7 @@ namespace Cadastral.Dao.InfoOverView
                 string strSQL = string.Empty;
                 strSQL = string.Format(@"
                     SELECT [FC_NOW_LAND_TEMP_97].[LAND_CODE], Convert(decimal(18,2),[REG_AREA]) as REG_AREA, [FC_NOW_LAND_TEMP_97].[REG_DATE], [FC_NOW_LAND_TEMP_97].[PM_NO], [FC_NOW_LAND_TEMP_97].[PC_NO],[FC_NOW_LAND_TEMP_97].[COUNTY_C] as CountyName, [FC_NOW_LAND_TEMP_97].[TOWN_C] as TownName, [FCM_CONNECTION].[FC_ID] as fcid, [FC_NOW_LAND_TEMP_97].[O_VER], [FC_NOW_LAND_TEMP_97].[VER],
-                        [FC_NOW_LAND_TEMP_97].[LC_LASS_C] as LclassName, [FC_NOW_LAND_TEMP_97].[ZONING_C] as ZoningName, [FCM_CONNECTION].[UPDATETIME] as Updatetime, [FC_NOW_LAND_TEMP_97].[SEC_C], [FC_NOW_LAND_TEMP_97].[SEC_C_SUB], [FC_NOW_LAND_TEMP_97].[MANAGER] as owner_manage, [FC_NOW_LAND_TEMP_97].[OWN] as owner_type, [FC_NOW_LAND_TEMP_97].[SC_NO] as [SEC], [FC_NOW_LAND_TEMP_97].[UNIT_C], [FC_NOW_LAND_TEMP_97].[LAND_NUMBER], [FCM_CONNECTION].[FC_RATIO], [FCM_CONNECTION].[NEW_SID], [FC_NOW_LAND_TEMP_97].[SHAPE97].STAsText() as WKT
+                        [FC_NOW_LAND_TEMP_97].[LC_LASS_C] as LclassName, [FC_NOW_LAND_TEMP_97].[ZONING_C] as ZoningName, [FC_NOW_LAND_TEMP_97].[IS_URBAN], [FC_NOW_LAND_TEMP_97].[URBAN_TYPE], [FCM_CONNECTION].[UPDATETIME] as Updatetime, [FC_NOW_LAND_TEMP_97].[SEC_C], [FC_NOW_LAND_TEMP_97].[SEC_C_SUB], [FC_NOW_LAND_TEMP_97].[MANAGER] as owner_manage, [FC_NOW_LAND_TEMP_97].[OWN] as owner_type, [FC_NOW_LAND_TEMP_97].[SC_NO] as [SEC], [FC_NOW_LAND_TEMP_97].[UNIT_C], [FC_NOW_LAND_TEMP_97].[LAND_NUMBER], [FCM_CONNECTION].[FC_RATIO], [FCM_CONNECTION].[NEW_SID], [FC_NOW_LAND_TEMP_97].[SHAPE97].STAsText() as WKT
                     FROM [FCM_CONNECTION]
                     INNER JOIN [FC_NOW_LAND_TEMP_97] on [FCM_CONNECTION].[FC_ID] = [FC_NOW_LAND_TEMP_97].[SID] 
                 ");
@@ -1492,6 +1272,8 @@ namespace Cadastral.Dao.InfoOverView
                     tmp.LandName = r["SEC_C"].ToString() + "段" + (r["SEC_C_SUB"].ToString() == "" ? "" : r["SEC_C_SUB"].ToString() + "小段");
                     tmp.ZoningName = r["ZoningName"].ToString();
                     tmp.LclassName = r["LclassName"].ToString();
+                    tmp.IsUrban = r["IS_URBAN"].ToString();
+                    tmp.UrbanType = r["URBAN_TYPE"].ToString();
                     tmp.Own = r["owner_type"].ToString();
                     tmp.Manager = r["owner_manage"].ToString();
                     tmp.HasNew = r["NEW_SID"].ToString();
@@ -1513,50 +1295,55 @@ namespace Cadastral.Dao.InfoOverView
 
             return data;
         }
+        private const string ParcelShpSelect = @"
+            SELECT [LAND_CODE], [COUNTY_C], [TOWN_C], [UNIT_C], [SEC_C], [SEC_C_SUB],
+                CONVERT(decimal(18,2), [REG_AREA]) AS [REG_AREA], [REG_DATE], [ZONING_C], [LC_LASS_C],
+                [IS_URBAN], [URBAN_TYPE], [VER], [O_VER], [MANAGER], [OWN], [PM_NO], [PC_NO],
+                [SHAPE97].STAsText() AS [WKT]
+            FROM [FC_NOW_LAND_TEMP_97]";
+
+        private static ExportShpItem MapParcelShpItem(DataRow row)
+        {
+            return new ExportShpItem
+            {
+                LandCode = row["LAND_CODE"].ToString(),
+                County = row["COUNTY_C"].ToString(),
+                Town = row["TOWN_C"].ToString(),
+                Unit = row["UNIT_C"].ToString(),
+                LandName = FormatBatchSection(row["SEC_C"].ToString(), row["SEC_C_SUB"].ToString()),
+                AreaHA = row["REG_AREA"].ToString(),
+                RegDate = row["REG_DATE"].ToString(),
+                ZoningName = row["ZONING_C"].ToString(),
+                LclassName = row["LC_LASS_C"].ToString(),
+                IsUrban = row["IS_URBAN"].ToString(),
+                UrbanType = row["URBAN_TYPE"].ToString(),
+                Version = row["VER"].ToString(),
+                OVersion = row["O_VER"].ToString(),
+                Manage = row["MANAGER"].ToString(),
+                Own = row["OWN"].ToString(),
+                PmNo = row["PM_NO"].ToString(),
+                PcNo = row["PC_NO"].ToString(),
+                Wkt = row["WKT"].ToString()
+            };
+        }
+
         public List<InfoOverViewModel.ExportShpItem> ExportSecShp(InfoOverViewModel.PostQuery _postData)
         {
             List<InfoOverViewModel.ExportShpItem> data = new List<InfoOverViewModel.ExportShpItem>();
 
             try
             {
-                string strSQL = string.Empty;
-                strSQL = string.Format(@"
-                    SELECT [LAND_CODE], [COUNTY_C], [TOWN_C], [UNIT_C], [SEC_C], [SEC_C_SUB], [REG_AREA], [MANAGER], [OWN], [PM_NO], [PC_NO], [SHAPE97].STAsText() as WKT 
-                    FROM [FC_NOW_LAND_TEMP_97] 
+                string strSQL = ParcelShpSelect + @"
                     WHERE [COUNTY_CODE]=(SELECT [COUNTY_CODE] FROM [FC_NOW_LAND_TEMP_97] WHERE [SID]=@SID) AND [TOWN_CODE]=(SELECT [TOWN_CODE] FROM [FC_NOW_LAND_TEMP_97] WHERE [SID]=@SID) 
-                            AND [SC_CODE]=(SELECT [SC_CODE] FROM [FC_NOW_LAND_TEMP_97] WHERE [SID]=@SID)
-                ");
+                            AND [SC_CODE]=(SELECT [SC_CODE] FROM [FC_NOW_LAND_TEMP_97] WHERE [SID]=@SID)";
 
                 List<SqlParameter> p = new List<SqlParameter>();
                 p.Add(new SqlParameter("@SID", _postData.Sid));
 
                 DataTable dt = baseDao.getDataTable(strSQL, p.ToArray());
 
-                foreach (DataRow r in dt.Rows)
-                {
-                    InfoOverViewModel.ExportShpItem tmp = new InfoOverViewModel.ExportShpItem();
-
-                    tmp.LandCode = r["LAND_CODE"].ToString();
-                    tmp.County = r["COUNTY_C"].ToString();
-                    tmp.Town = r["TOWN_C"].ToString();
-                    tmp.Unit = r["UNIT_C"].ToString();
-
-                    string landname = "";
-                    landname += r["SEC_C"].ToString() == "" ? "" : r["SEC_C"].ToString() + "段";
-                    landname += r["SEC_C_SUB"].ToString() == "" ? "" : r["SEC_C_SUB"].ToString() + "小段";
-                    tmp.LandName = landname;
-                    
-                    tmp.LandNo = r["PM_NO"].ToString() + "-" + r["PC_NO"].ToString();
-                    tmp.AreaHA = r["REG_AREA"].ToString();
-                    tmp.Manage = r["MANAGER"].ToString();
-                    tmp.Own = r["OWN"].ToString();
-                    tmp.Wkt = r["WKT"].ToString();
-
-                    tmp.PmNo = r["PM_NO"].ToString();
-                    tmp.PcNo = r["PC_NO"].ToString();
-
-                    data.Add(tmp);
-                }
+                foreach (DataRow row in dt.Rows)
+                    data.Add(MapParcelShpItem(row));
             }
             catch (Exception ex)
             {
@@ -1577,11 +1364,6 @@ namespace Cadastral.Dao.InfoOverView
 
             try
             {
-                const string selectSql = @"
-                    SELECT [LAND_CODE], [COUNTY_C], [TOWN_C], [UNIT_C], [SEC_C], [SEC_C_SUB], [REG_AREA], [MANAGER], [OWN], [PM_NO], [PC_NO], [SHAPE97].STAsText() as WKT 
-                    FROM [FC_NOW_LAND_TEMP_97] 
-                ";
-
                 // SQL Server 每個命令最多 2100 個參數；分批讀取後合併成同一份 SHP。
                 // 此處直接執行，讓任一批失敗時中止匯出，避免共用 getDataTable 吞掉例外後匯出部分結果。
                 DataTable dt = new DataTable();
@@ -1593,7 +1375,7 @@ namespace Cadastral.Dao.InfoOverView
                         using (SqlCommand command = conn.CreateCommand())
                         {
                             var names = batch.Select((id, index) => "@SID_" + index).ToArray();
-                            command.CommandText = selectSql + " WHERE [SID] IN (" + string.Join(",", names) + ")";
+                            command.CommandText = ParcelShpSelect + " WHERE [SID] IN (" + string.Join(",", names) + ")";
                             command.CommandTimeout = 60000;
                             for (int i = 0; i < batch.Length; i++)
                                 command.Parameters.Add(new SqlParameter(names[i], batch[i]));
@@ -1604,31 +1386,8 @@ namespace Cadastral.Dao.InfoOverView
                     }
                 }
 
-                foreach (DataRow r in dt.Rows)
-                {
-                    InfoOverViewModel.ExportShpItem tmp = new InfoOverViewModel.ExportShpItem();
-
-                    tmp.LandCode = r["LAND_CODE"].ToString();
-                    tmp.County = r["COUNTY_C"].ToString();
-                    tmp.Town = r["TOWN_C"].ToString();
-                    tmp.Unit = r["UNIT_C"].ToString();
-
-                    string landname = "";
-                    landname += r["SEC_C"].ToString() == "" ? "" : r["SEC_C"].ToString() + "段";
-                    landname += r["SEC_C_SUB"].ToString() == "" ? "" : r["SEC_C_SUB"].ToString() + "小段";
-                    tmp.LandName = landname;
-
-                    tmp.LandNo = r["PM_NO"].ToString() + "-" + r["PC_NO"].ToString();
-                    tmp.AreaHA = r["REG_AREA"].ToString();
-                    tmp.Manage = r["MANAGER"].ToString();
-                    tmp.Own = r["OWN"].ToString();
-                    tmp.Wkt = r["WKT"].ToString();
-
-                    tmp.PmNo = r["PM_NO"].ToString();
-                    tmp.PcNo = r["PC_NO"].ToString();
-
-                    data.Add(tmp);
-                }
+                foreach (DataRow row in dt.Rows)
+                    data.Add(MapParcelShpItem(row));
             }
             catch (Exception ex)
             {
@@ -1883,31 +1642,12 @@ namespace Cadastral.Dao.InfoOverView
 
             return state;
         }
-        public DataTable GetDownloadQueryShp_Land(string sid)
+        public ExportShpItem GetDownloadQueryShp_Land(string sid)
         {
-            DataTable dt = new DataTable();
-
-            try
-            {
-                string strSQL = string.Empty;
-
-                strSQL = string.Format(@"
-                        SELECT [SHAPE97].STAsText() as WKT 
-                        FROM [FC_NOW_LAND_TEMP_97] 
-                        WHERE [FC_NOW_LAND_TEMP_97].[SID]=@SID
-                    ");
-
-                List<SqlParameter> p = new List<SqlParameter>();
-                p.Add(new SqlParameter("@SID", sid));
-                dt = baseDao.getDataTable(strSQL, p.ToArray());
-            }
-            catch (Exception ex)
-            {
-                baseDao.WriteLog(ex.ToString());
-            }
-
-            return dt;
+            var table = baseDao.getDataTable(ParcelShpSelect + " WHERE [SID]=@SID", new[] { new SqlParameter("@SID", sid) });
+            return table.Rows.Count == 0 ? null : MapParcelShpItem(table.Rows[0]);
         }
+
         public DataTable GetDownloadQueryShp_ForForest(string sid)
         {
             DataTable dt = new DataTable();
@@ -1971,9 +1711,11 @@ namespace Cadastral.Dao.InfoOverView
                 string strSQL = string.Empty;
 
                 strSQL = string.Format(@"
-                    SELECT [FM_GEO_DATA].[SHAPE97].STAsText() as WKT 
+                    SELECT [FM_GEO_DATA].[SHAPE97].STAsText() as WKT, [FM_C_OTHER_TYPE].[NAME] AS [TYPE_NAME]
                     FROM [FM_OTHER_DATA]
                     INNER JOIN [FM_GEO_DATA] on [FM_GEO_DATA].[TYPE_ID]=5 AND [FM_ID]=[FM_OTHER_DATA].[SID]
+                    LEFT JOIN [FM_OTHER_VALID] ON [FM_OTHER_VALID].[SID]=[FM_OTHER_DATA].[VALID_VER]
+                    LEFT JOIN [FM_C_OTHER_TYPE] ON [FM_C_OTHER_TYPE].[SID]=[FM_OTHER_VALID].[TYPE]
                     WHERE [FM_OTHER_DATA].[SID] = @SID 
                 ");
 
@@ -2541,7 +2283,7 @@ namespace Cadastral.Dao.InfoOverView
                     SELECT  [FM_AREA_SEARCH_LAND].[SID],  [FM_AREA_SEARCH_LAND].[PARTIAL],  [FM_AREA_SEARCH_LAND].[REMOVED], [FC_NOW_LAND_TEMP_84].[LAND_CODE], [FC_NOW_LAND_TEMP_84].[PM_NO], [FC_NOW_LAND_TEMP_84].[PC_NO],
                         [FC_NOW_LAND_TEMP_84].[SEC_C], [FC_NOW_LAND_TEMP_84].[SEC_C_SUB],  [FM_AREA_SEARCH_LAND].[FC_RATIO], [FC_NOW_LAND_TEMP_84].[COUNTY_C] as CountyName, [FC_NOW_LAND_TEMP_84].[TOWN_C] as TownName, [FC_NOW_LAND_TEMP_84].[LC_LASS_C] as LclassName, [FC_NOW_LAND_TEMP_84].[ZONING_C] as ZoningName,
                         [FC_NOW_LAND_TEMP_84].[MANAGER] as owner_manage, [FC_NOW_LAND_TEMP_84].[OWN] as owner_type, Convert(decimal(18,2),[FC_NOW_LAND_TEMP_84].[REG_AREA]) as REG_AREA, [FC_NOW_LAND_TEMP_84].[REG_DATE], [FC_NOW_LAND_TEMP_84].[O_VER], [FC_NOW_LAND_TEMP_84].[VER],
-                        [FC_NOW_LAND_TEMP_84].[SHAPE84].STAsText() as WKT, [FC_NOW_LAND_TEMP_84].[LAND_NUMBER], [FC_NOW_LAND_TEMP_84].[UNIT_CODE], [FC_NOW_LAND_TEMP_84].[SC_NO], [FC_NOW_LAND_TEMP_84].[EPSG], [FC_NOW_LAND_TEMP_84].[SID] as Nowid,
+                        [FC_NOW_LAND_TEMP_84].[SHAPE84].STAsText() as WKT, [FC_NOW_LAND_TEMP_84].[LAND_NUMBER], [FC_NOW_LAND_TEMP_84].[UNIT_CODE], [FC_NOW_LAND_TEMP_84].[UNIT_C], [FC_NOW_LAND_TEMP_84].[IS_URBAN], [FC_NOW_LAND_TEMP_84].[URBAN_TYPE], [FC_NOW_LAND_TEMP_84].[SC_NO], [FC_NOW_LAND_TEMP_84].[EPSG], [FC_NOW_LAND_TEMP_84].[SID] as Nowid,
                         [FC_NOW_LAND_TEMP_97].[SHAPE97].STAsText() as WKT97
                     FROM [FM_AREA_SEARCH_GEO]
                     INNER JOIN [FM_AREA_SEARCH_LAND] on  [FM_AREA_SEARCH_LAND].[GEO_ID]=[FM_AREA_SEARCH_GEO].[SID] 
@@ -2576,6 +2318,9 @@ namespace Cadastral.Dao.InfoOverView
                     tmp.ownermanage = r["owner_manage"].ToString();
                     tmp.landno = r["LAND_NUMBER"].ToString();
                     tmp.unit = r["UNIT_CODE"].ToString();
+                    tmp.unitName = r["UNIT_C"].ToString();
+                    tmp.isUrban = r["IS_URBAN"].ToString();
+                    tmp.urbanType = r["URBAN_TYPE"].ToString();
                     tmp.sec = r["SC_NO"].ToString();
                     tmp.epsg = r["EPSG"].ToString();
                     tmp.ver = r["VER"].ToString();

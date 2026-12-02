@@ -371,6 +371,9 @@ namespace Cadastral.Dao.ProjectManagement
 
                         tmp.Sid = r["SID"].ToString();
                         tmp.DistName = r["DistName"].ToString();
+                        tmp.Dist = r["DIST"].ToString();
+                        tmp.Area_ha = r["AREA_HA"].ToString();
+                        tmp.Edition = r["EDITION"].ToString();
                         tmp.Wkng = r["WKNG"].ToString();
                         tmp.WeildName = r["WeildName"].ToString();
                         tmp.Cmpt = r["CMPT"].ToString();
@@ -400,6 +403,10 @@ namespace Cadastral.Dao.ProjectManagement
 
                                 tmp.Sid = r["SID"].ToString();
                                 tmp.DistName = r["DistName"].ToString();
+                                tmp.Dist = r["DIST"].ToString();
+                                tmp.Area_ha = r["AREA_HA"].ToString();
+                                tmp.Edition = r["EDITION"].ToString();
+                                tmp.Wkng = r["WKNG"].ToString();
                                 tmp.WeildName = r["WeildName"].ToString();
                                 tmp.Cmpt = r["CMPT"].ToString();
                                 tmp.Wkt = wkt;
@@ -430,6 +437,10 @@ namespace Cadastral.Dao.ProjectManagement
 
                                 tmp.Sid = r["SID"].ToString();
                                 tmp.DistName = r["DistName"].ToString();
+                                tmp.Dist = r["DIST"].ToString();
+                                tmp.Area_ha = r["AREA_HA"].ToString();
+                                tmp.Edition = r["EDITION"].ToString();
+                                tmp.Wkng = r["WKNG"].ToString();
                                 tmp.WeildName = r["WeildName"].ToString();
                                 tmp.Cmpt = r["CMPT"].ToString();
                                 tmp.Wkt = wkt;
@@ -570,7 +581,7 @@ namespace Cadastral.Dao.ProjectManagement
 
             return data;
         }
-        public List<ProjectManagementModel.ProtectionData> GetProtectionData(ProjectManagementModel.PostGetChangeProtectionData _postData)
+        public List<ProjectManagementModel.ProtectionData> GetProtectionData(ProjectManagementModel.PostGetChangeProtectionData _postData, bool includeExportYear = false)
         {
             List<ProjectManagementModel.ProtectionData> data = new List<ProjectManagementModel.ProtectionData>();
 
@@ -578,7 +589,7 @@ namespace Cadastral.Dao.ProjectManagement
             {
                 string strSQL = string.Empty;
                 strSQL = string.Format(@"
-                    SELECT [FM_PROTECTION_DATA].*, [FM_C_DIST].[NAME] as DistName, [FM_C_PFTYPE].[NAME] as PfName, [FM_GEO_DATA].[SHAPE84].STAsText() as WKT 
+                    SELECT [FM_PROTECTION_DATA].*, [FM_C_DIST].[NAME] as DistName, [FM_C_PFTYPE].[NAME] as PfName, [FM_GEO_DATA].[SHAPE84].STAsText() as WKT" + (includeExportYear ? @", (SELECT TOP (1) revision.[YEAR] FROM [FMT_PROTECTION_LIST] revision WHERE revision.[FM_ID]=[FM_PROTECTION_DATA].[SID] AND revision.[FINISHTIME] IS NOT NULL ORDER BY revision.[YEAR] DESC) AS ExportYear" : "") + @"
                         FROM [FM_PROTECTION_DATA]
                         LEFT JOIN [FM_GEO_DATA] on [FM_GEO_DATA].[TYPE_ID] = 2 AND [FM_GEO_DATA].[FM_ID] = [FM_PROTECTION_DATA].[SID] 
                         LEFT JOIN [FM_PROTECTION_TYPE] on [FM_PROTECTION_TYPE].[FM_ID] = [FM_PROTECTION_DATA].[SID] 
@@ -652,8 +663,13 @@ namespace Cadastral.Dao.ProjectManagement
 
                 foreach (DataRow r in dt.Rows)
                 {
-                    bool ishas = data.Exists((f) => f.Sid == r["SID"].ToString());
-                    if (ishas == true) continue;
+                    string sid = r["SID"].ToString();
+                    var existing = data.Find(item => item.Sid == sid);
+                    if (existing != null)
+                    {
+                        if (includeExportYear) existing.PfName += "," + r["PfName"].ToString();
+                        continue;
+                    }
 
                     string create = r["FMT_ID_CREATE"].ToString();
                     string destroy = r["FMT_ID_DESTORY"].ToString();
@@ -664,6 +680,10 @@ namespace Cadastral.Dao.ProjectManagement
 
                         tmp.Sid = r["SID"].ToString();
                         tmp.DistName = r["DistName"].ToString();
+                        tmp.Dist = r["DIST"].ToString();
+                        tmp.Area_ha = r["AREA_HA"].ToString();
+                        tmp.Edition = r["EDITION"].ToString();
+                        if (includeExportYear) tmp.Year = r["ExportYear"].ToString();
                         tmp.Pfid = r["PF_ID"].ToString();
                         tmp.Wkt = r["WKT"].ToString();
 
@@ -716,6 +736,10 @@ namespace Cadastral.Dao.ProjectManagement
 
                                 tmp.Sid = r["SID"].ToString();
                                 tmp.DistName = r["DistName"].ToString();
+                                tmp.Dist = r["DIST"].ToString();
+                                tmp.Area_ha = r["AREA_HA"].ToString();
+                                tmp.Edition = r["EDITION"].ToString();
+                                if (includeExportYear) tmp.Year = r["ExportYear"].ToString();
                                 tmp.Pfid = r["PF_ID"].ToString();
                                 tmp.Wkt = r["WKT"].ToString();
 
@@ -782,6 +806,10 @@ namespace Cadastral.Dao.ProjectManagement
 
                                     tmp.Sid = r["SID"].ToString();
                                     tmp.DistName = r["DistName"].ToString();
+                                    tmp.Dist = r["DIST"].ToString();
+                                    tmp.Area_ha = r["AREA_HA"].ToString();
+                                    tmp.Edition = r["EDITION"].ToString();
+                                    if (includeExportYear) tmp.Year = r["ExportYear"].ToString();
                                     tmp.Pfid = r["PF_ID"].ToString();
                                     tmp.PfName = r["PfName"].ToString();
                                     tmp.Wkt = r["WKT"].ToString();
@@ -1065,19 +1093,27 @@ namespace Cadastral.Dao.ProjectManagement
 
             return data;
         }
-        public List<ProjectManagementModel.AssociateOptionForest> GetAssociateOptionForForest(ProjectManagementModel.PostAssociateOption _postData)
+        public List<ProjectManagementModel.AssociateOptionForest> GetAssociateOptionForForest(ProjectManagementModel.PostAssociateOption _postData, bool includePlanning = false)
         {
             List<ProjectManagementModel.AssociateOptionForest> data = new List<ProjectManagementModel.AssociateOptionForest>();
 
             try
             {
-                string strSQL = string.Empty;
-                strSQL = string.Format(@"
+                string planningColumns = includePlanning ? ", planning.[IS_URBAN], planning.[URBAN_TYPE]" : "";
+                string strSQL = @"
                     SELECT [SID], [LAND_CODE], Convert(decimal(18,2),[REG_AREA]) as REG_AREA, [REG_DATE], [PM_NO], [PC_NO], [COUNTY_C] as CountyName, [TOWN_C] as TownName, [LC_LASS_C] as LclassName, [ZONING_C] as ZoningName,
                            [BUILDDATE] as Updatetime, [SEC_C], [SEC_C_SUB], [MANAGER] as owner_manage, [OWN] as owner_type, [SC_NO] as [SEC], [UNIT_C], [LAND_NUMBER],
-                           [FC_RATIO], [NEW_SID], [O_VER], [VER], [WKNG_NAME], [CMPT], [SHAPE84].STAsText() as WKT 
-                    FROM [FM_FORESTRY_LAND]
-                ");
+                           [FC_RATIO], [NEW_SID], [O_VER], [VER], [WKNG_NAME], [CMPT], [SHAPE84].STAsText() as WKT" + planningColumns + @"
+                    FROM [FM_FORESTRY_LAND] forest";
+                if (includePlanning)
+                {
+                    strSQL += @"
+                        OUTER APPLY (
+                            SELECT land.[IS_URBAN], land.[URBAN_TYPE]
+                            FROM [FC_NOW_LAND_TEMP_84] land
+                            WHERE land.[SID]=forest.[SID] AND land.[LAND_CODE]=forest.[LAND_CODE]
+                        ) AS planning";
+                }
 
                 List<SqlParameter> p = new List<SqlParameter>();
 
@@ -1114,6 +1150,11 @@ namespace Cadastral.Dao.ProjectManagement
                     tmp.LandName = r["SEC_C"].ToString() + "段" + (r["SEC_C_SUB"].ToString() == "" ? "" : r["SEC_C_SUB"].ToString() + "小段");
                     tmp.ZoningName = r["ZoningName"].ToString();
                     tmp.LclassName = r["LclassName"].ToString();
+                    if (includePlanning)
+                    {
+                        tmp.IsUrban = r["IS_URBAN"].ToString();
+                        tmp.UrbanType = r["URBAN_TYPE"].ToString();
+                    }
                     tmp.WkngName = r["WKNG_NAME"].ToString();
                     tmp.Cmpt = r["CMPT"].ToString();
                     tmp.Own = r["owner_type"].ToString();
@@ -1590,7 +1631,7 @@ namespace Cadastral.Dao.ProjectManagement
             {
                 string strSQL = string.Empty;
                 strSQL = string.Format(@"
-                    SELECT [FM_OTHER_DATA].[SID], [FM_C_OTHER_TYPE].[NAME] as typename, [FM_OTHER_DATA].[MANAGER], [FM_OTHER_DATA].[NAME], [FM_GEO_DATA].[SHAPE84].STAsText() as WKT 
+                    SELECT [FM_OTHER_DATA].[SID], [FM_C_OTHER_TYPE].[NAME] as typename, [FM_OTHER_DATA].[MANAGER], [FM_OTHER_DATA].[NAME], [FM_OTHER_DATA].[SUB_NAME], [FM_OTHER_DATA].[NOTE], [FM_OTHER_DATA].[AREA_HA], [FM_OTHER_DATA].[EDITION], [FM_OTHER_DATA].[ANNOUNCE], [FM_GEO_DATA].[SHAPE84].STAsText() as WKT
                     FROM [FM_OTHER_DATA] 
                     INNER JOIN (SELECT SID, A.[TYPE] FROM (SELECT [TYPE], MAX([NAME]) AS VERSION
                     FROM [FM_OTHER_VALID] WHERE [TYPE]=(SELECT [SID] FROM [FM_C_OTHER_TYPE] WHERE [FM_C_OTHER_TYPE].[NAME]=@TYPE)
@@ -1612,6 +1653,11 @@ namespace Cadastral.Dao.ProjectManagement
                     tmp.typename = r["typename"].ToString();
                     tmp.name = r["NAME"].ToString();
                     tmp.manager = r["MANAGER"].ToString();
+                    tmp.sub_name = r["SUB_NAME"].ToString();
+                    tmp.note = r["NOTE"].ToString();
+                    tmp.area_ha = r["AREA_HA"].ToString();
+                    tmp.edtion = r["EDITION"].ToString();
+                    tmp.announce = r["ANNOUNCE"].ToString();
                     tmp.wkt = r["WKT"].ToString();
 
                     data.Add(tmp);

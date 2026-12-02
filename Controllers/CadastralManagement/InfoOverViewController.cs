@@ -61,7 +61,7 @@ namespace Cadastral.Controllers.InfoOverView
         [Route("QueryLandListFromFile")]
         public Bll._baseBll.ApiResult QueryLandListFromFile(IFormFile[] files)
         {
-            return Bll.QueryLandListFromFile(files, _env.ContentRootPath);
+            return Bll.QueryLandListFromFile(files);
         }
         // 查詢表格
         [AllowAnonymous]

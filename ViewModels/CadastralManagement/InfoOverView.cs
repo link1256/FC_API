@@ -238,6 +238,8 @@ namespace Cadastral
             public string RegArea { get; set; } //登記面積
             public string ZoningName { get; set; } //使用分區
             public string LclassName { get; set; } //使用分類
+            public string IsUrban { get; set; }
+            public string UrbanType { get; set; }
             public string PmNo { get; set; } //母號
             public string PcNo { get; set; } //子號
             public string RegDate { get; set; }
@@ -267,6 +269,8 @@ namespace Cadastral
             public string RegDate { get; set; }
             public string ZoningName { get; set; }
             public string LclassName { get; set; }
+            public string IsUrban { get; set; }
+            public string UrbanType { get; set; }
             public string Version { get; set; }
             public string OVersion { get; set; }
             public string Own { get; set; }
@@ -284,6 +288,23 @@ namespace Cadastral
             public List<InfoOverViewModel.QueryLandData> ulist { get; set; }
             public int CorrectCount { get; set; }
             public int ErrorCount { get; set; }
+        }
+        public class BatchImportResult
+        {
+            public List<QueryLandData> dlist { get; set; }
+            public List<BatchImportRow> ulist { get; set; }
+            public int CorrectCount { get; set; }
+            public int ErrorCount { get; set; }
+        }
+        public class BatchImportRow
+        {
+            public int ExcelRow { get; set; }
+            public string CountyName { get; set; }
+            public string TownName { get; set; }
+            public string LandName { get; set; }
+            public string Pm_pc { get; set; }
+            public string Status { get; set; }
+            public string MatchDetail { get; set; }
         }
         public class PostFcNotification
         {
@@ -336,12 +357,15 @@ namespace Cadastral
             public string pc_no { get; set; } //子號
             public string zoingname { get; set; } //使用分區
             public string lclassname { get; set; } //使用類別
+            public string isUrban { get; set; }
+            public string urbanType { get; set; }
             public string areaha { get; set; } //登記面積
             public string regdate { get; set; } //更新時間
             public string ownertype { get; set; } //權別
             public string ownermanage { get; set; } //管理單位
             public string landno { get; set; }
             public string unit { get; set; }
+            public string unitName { get; set; }
             public string over { get; set; }
             public string ver { get; set; }
             public string sec { get; set; }

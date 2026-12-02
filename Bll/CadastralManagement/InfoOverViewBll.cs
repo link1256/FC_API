@@ -69,22 +69,21 @@ namespace Cadastral.Bll.InfoOverView
 
             return Result;
         }
-        public ApiResult QueryLandListFromFile(IFormFile[] files, string _path)
+        public ApiResult QueryLandListFromFile(IFormFile[] files)
         {
-            ApiResult Result = new ApiResult(new object());
-
             try
             {
-                InfoOverViewModel.FromFileReqRes data = Dao.QueryLandListFromFile(files, _path);
-
-                Result.Data = data;
+                return new ApiResult(Dao.QueryLandListFromFile(files));
+            }
+            catch (InvalidDataException ex)
+            {
+                return new ApiResult(400, ex.Message);
             }
             catch (Exception ex)
             {
                 Dao.WriteLog(ex.ToString());
+                return new ApiResult(500, "批次地籍查詢失敗，請稍後再試。");
             }
-
-            return Result;
         }
         public ApiResult QueryTargetLand(InfoOverViewModel.PostQuery _postdata)
         {
@@ -136,18 +135,11 @@ namespace Cadastral.Bll.InfoOverView
                 WKTReader wktReader = new WKTReader(geomFactory);
                 wktReader.IsOldNtsCoordinateSyntaxAllowed = false; // WKT Read要設定這個 告訴程式這個WKT不包含Z值
 
-                var attributesTable = new AttributesTable();
-
                 if (_postdata.ForestDetail != null)
                 {
-                    attributesTable.Add("WKNG", _postdata.ForestDetail.Wkng ?? "");
-                    attributesTable.Add("CMPT", _postdata.ForestDetail.Cmpt ?? "");
-                    attributesTable.Add("DIST", _postdata.ForestDetail.Dist ?? "");
-                    attributesTable.Add("WKNG_C", _postdata.ForestDetail.WeildName ?? "");
-                    attributesTable.Add("DIST_C", _postdata.ForestDetail.DistName ?? "");
-                    attributesTable.Add("Area_ha", _postdata.ForestDetail.Area_ha ?? "");
-                    attributesTable.Add("Edition", _postdata.ForestDetail.Edition ?? "");
-
+                    var detail = _postdata.ForestDetail;
+                    var attributesTable = ScopeShpAttributes.Forest(detail.Wkng, detail.Cmpt, detail.Dist,
+                        detail.WeildName, detail.DistName, detail.Area_ha, detail.Edition, _postdata.Sid);
                     // 取得對應的WKT-國有事業林區
                     DataTable dt = Dao.GetDownloadQueryShp_ForForest(_postdata.Sid);
 
@@ -159,14 +151,9 @@ namespace Cadastral.Bll.InfoOverView
                 }
                 else if (_postdata.ProtectionDetail != null)
                 {
-                    attributesTable.Add("Year", _postdata.ProtectionDetail.Year ?? "");
-                    attributesTable.Add("PFID", _postdata.ProtectionDetail.Pfid ?? "");
-                    attributesTable.Add("PF_C", _postdata.ProtectionDetail.PfName ?? "");
-                    attributesTable.Add("DIST", _postdata.ProtectionDetail.Dist ?? "");
-                    attributesTable.Add("DIST_C", _postdata.ProtectionDetail.DistName ?? "");
-                    attributesTable.Add("Area_ha", _postdata.ProtectionDetail.Area_ha ?? "");
-                    attributesTable.Add("Edition", _postdata.ProtectionDetail.Edition ?? "");
-
+                    var detail = _postdata.ProtectionDetail;
+                    var attributesTable = ScopeShpAttributes.Protection(detail.Year, detail.Pfid, detail.PfName,
+                        detail.Dist, detail.DistName, detail.Area_ha, detail.Edition, _postdata.Sid);
                     // 取得對應的WKT-保安林
                     DataTable dt = Dao.GetDownloadQueryShp_Project(_postdata.Sid);
 
@@ -178,70 +165,34 @@ namespace Cadastral.Bll.InfoOverView
                 }
                 else if (_postdata.OtherDetail != null)
                 {
-                    attributesTable.Add("MANAGER", _postdata.OtherDetail.manager ?? "");
-                    attributesTable.Add("NAME", _postdata.OtherDetail.name ?? "");
-                    attributesTable.Add("SUB_NAME", _postdata.OtherDetail.sub_name ?? "");
-                    attributesTable.Add("NOTE", _postdata.OtherDetail.note ?? "");
-                    attributesTable.Add("Area_ha", _postdata.OtherDetail.area_ha ?? "");
-                    attributesTable.Add("Edition", _postdata.OtherDetail.edtion ?? "");
-                    attributesTable.Add("Announce", _postdata.OtherDetail.announce ?? "");
-
                     // 取得對應的WKT-其他圖資
                     DataTable dt = Dao.GetDownloadQueryShp_Other(_postdata.Sid);
 
                     if (dt.Rows.Count > 0)
                     {
+                        var detail = _postdata.OtherDetail;
+                        var attributesTable = ScopeShpAttributes.Other(detail.manager, detail.name, detail.sub_name,
+                            detail.note, detail.area_ha, detail.edtion, detail.announce,
+                            dt.Rows[0]["TYPE_NAME"].ToString(), _postdata.Sid);
                         var geometry = wktReader.Read(dt.Rows[0]["WKT"].ToString());
                         features.Add(new Feature(geometry, attributesTable));
                     }
                 }
                 else
                 {
-                    attributesTable.Add("地籍編", _postdata.LandCode ?? "");
-                    attributesTable.Add("縣市", _postdata.County ?? "");
-                    attributesTable.Add("鄉鎮", _postdata.Town ?? "");
-                    attributesTable.Add("地段", _postdata.Sec ?? "");
-                    attributesTable.Add("地號", _postdata.LandNo ?? "");
+                    if (string.IsNullOrWhiteSpace(_postdata.Sid))
+                        return new ApiResult(400, "缺少可匯出的地籍編號。");
 
-                    string[] tt = _postdata.Landnodash.Split('-');
-                    string NoSimp = "";
-                    // 處理母號
-                    string pmSimp = tt[0].TrimStart('0');
-                    // 處理子號
-                    string pcSimp = tt[1].TrimStart('0');
+                    var land = Dao.GetDownloadQueryShp_Land(_postdata.Sid);
+                    if (land == null)
+                        return new ApiResult(404, "查無可匯出的地籍圖資。");
 
-                    if (pcSimp != "")
-                        NoSimp = pmSimp + "-" + pcSimp;
-                    else
-                        NoSimp = pmSimp;
-
-                    attributesTable.Add("地號簡", NoSimp);
-
-                    attributesTable.Add("登記面", _postdata.RegArea ?? "");
-                    attributesTable.Add("登記日", _postdata.RegDate ?? "");
-
-                    attributesTable.Add("使用分", _postdata.ZoningName ?? "");
-                    attributesTable.Add("使用類", _postdata.LclassName ?? "");
-                    attributesTable.Add("計畫區", _postdata.IsUrban ?? "");
-                    attributesTable.Add("計畫類", _postdata.UrbanType ?? "");
-
-                    attributesTable.Add("事務所", _postdata.Unit ?? "");
-
-                    attributesTable.Add("地版本", _postdata.Version ?? "");
-                    attributesTable.Add("管理單", _postdata.Manager ?? "");
-                    attributesTable.Add("權屬類", _postdata.Owner ?? "");
-
-                    attributesTable.Add("權版本", _postdata.OVersion ?? "");
-
-                    // 取得對應的WKT-全國地籍
-                    DataTable dt = Dao.GetDownloadQueryShp_Land(_postdata.Sid);
-
-                    if (dt.Rows.Count > 0)
-                    {
-                        var geometry = wktReader.Read(dt.Rows[0]["WKT"].ToString());
-                        features.Add(new Feature(geometry, attributesTable));
-                    }
+                    var geometry = wktReader.Read(land.Wkt);
+                    features.Add(new Feature(geometry, CadastralShpAttributes.Create(land)));
                 }
+
+                if (features.Count == 0)
+                    return new ApiResult(404, "查無可匯出的範圍圖資。");
 
                 //ZipCompression
                 DateTime Now = DateTime.Now;
@@ -315,45 +266,26 @@ namespace Cadastral.Bll.InfoOverView
                     var geometry = wktReader.Read(r.Wkt);
                     IPolygon geomPolygon = geometry as IPolygon;
 
-                    var attributesTable = new AttributesTable();
-                    attributesTable.Add("地籍編", r.LandCode);
-                    attributesTable.Add("縣市", r.CityName);
-
-                    if (r.TownName == "不明")
+                    var attributesTable = CadastralShpAttributes.Create(new ExportShpItem
                     {
-                        attributesTable.Add("鄉鎮", r.TownName);
-                        attributesTable.Add("地段", "未登錄段");
-                    }
-                    else
-                    {
-                        attributesTable.Add("鄉鎮", r.TownName);
-                        attributesTable.Add("地段", r.LandName);
-                    }
-                    
-                    attributesTable.Add("地號", r.PmNo + "-" + r.PcNo);
-
-                    string NoSimp = "";
-                    // 處理母號
-                    string pmSimp = r.PmNo.TrimStart('0');
-                    // 處理子號
-                    string pcSimp = r.PcNo.TrimStart('0');
-
-                    if (pcSimp != "")
-                        NoSimp = pmSimp + "-" + pcSimp;
-                    else
-                        NoSimp = pmSimp;
-
-                    attributesTable.Add("地號簡", NoSimp);
-
-                    attributesTable.Add("登記面", r.RegArea);
-                    attributesTable.Add("登記日", r.RegDate);
-                    attributesTable.Add("使用分", r.ZoningName);
-                    attributesTable.Add("使用類", r.LclassName);
-                    attributesTable.Add("事務所", r.Unit);
-                    attributesTable.Add("地版本", r.Version);
-                    attributesTable.Add("管理單", r.Manager);
-                    attributesTable.Add("權屬類", r.Own);
-                    attributesTable.Add("權版本", r.OVersion);
+                        LandCode = r.LandCode,
+                        County = r.CityName,
+                        Town = r.TownName,
+                        LandName = r.TownName == "不明" ? "未登錄段" : r.LandName,
+                        PmNo = r.PmNo,
+                        PcNo = r.PcNo,
+                        AreaHA = r.RegArea,
+                        RegDate = r.RegDate,
+                        ZoningName = r.ZoningName,
+                        LclassName = r.LclassName,
+                        IsUrban = r.IsUrban,
+                        UrbanType = r.UrbanType,
+                        Unit = r.Unit,
+                        Version = r.Version,
+                        Manage = r.Manager,
+                        Own = r.Own,
+                        OVersion = r.OVersion
+                    });
                     attributesTable.Add("比例", r.Ratio);
 
                     features.Add(new Feature(geometry, attributesTable));
@@ -391,6 +323,8 @@ namespace Cadastral.Bll.InfoOverView
                     streamWriter.Write(@"PROJCS[""TWD_1997_TM_Taiwan"",GEOGCS[""GCS_TWD_1997"",DATUM[""D_TWD_1997"",SPHEROID[""GRS_1980"",6378137.0,298.257222101]],PRIMEM[""Greenwich"",0.0],UNIT[""Degree"",0.0174532925199433]],PROJECTION[""Transverse_Mercator""],PARAMETER[""False_Easting"",250000.0],PARAMETER[""False_Northing"",0.0],PARAMETER[""Central_Meridian"",121.0],PARAMETER[""Scale_Factor"",0.9999],PARAMETER[""Latitude_Of_Origin"",0.0],UNIT[""Meter"",1.0]]");
                 };
                 
+                File.WriteAllText(Path.Combine(shapeFilePath, name + ".cpg"), "UTF-8");
+
                 string startPath = shapeFilePath;
                 string zipPath = path + "/" + _postData.FileName + "_" + Now.ToString("yyyyMMddHHmms") + ".zip";
 
@@ -416,7 +350,9 @@ namespace Cadastral.Bll.InfoOverView
                 string in_path = $"Files\\ExportTemp\\";
                 string path = Path.Combine(out_path, in_path);
 
-                List<string> wkts = Dao.GetMergeAssociateLandMaps(_postdata);
+                DataTable rows = Dao.GetMergeAssociateLandMaps(_postdata);
+                if (rows.Rows.Count == 0)
+                    return new ApiResult(404, "查無可匯出的事業區圖資。");
 
                 List<IFeature> features = new List<IFeature>();
                 GeometryFactory geomFactory = new GeometryFactory(new PrecisionModel(), 3826);
@@ -424,14 +360,16 @@ namespace Cadastral.Bll.InfoOverView
                 wktReader.IsOldNtsCoordinateSyntaxAllowed = false; // WKT Read要設定這個 告訴程式這個WKT不包含Z值
 
                 int idx = 1;
-                foreach (string wkt in wkts)
+                foreach (DataRow row in rows.Rows)
                 {
-                    var geometry = wktReader.Read(wkt);
-                    IPolygon geomPolygon = geometry as IPolygon;
+                    var geometry = wktReader.Read(row["WKT"].ToString());
 
                     var attributesTable = new AttributesTable();
                     attributesTable.Add("SID", idx++);
-
+                    attributesTable.Add("WKNG", row["WKNG"].ToString());
+                    attributesTable.Add("DIST", row["DIST"].ToString());
+                    attributesTable.Add("WKNG_C", row["WKNG_C"].ToString());
+                    attributesTable.Add("DIST_C", row["DIST_C"].ToString());
                     features.Add(new Feature(geometry, attributesTable));
                 }
 
@@ -485,7 +423,6 @@ namespace Cadastral.Bll.InfoOverView
                 GC.WaitForPendingFinalizers();
 
                 features = null;
-                wkts = null;
             }
             catch (Exception ex)
             {
@@ -677,32 +614,7 @@ namespace Cadastral.Bll.InfoOverView
                 {
                     var geometry = wktReader.Read(r.Wkt);
 
-                    var attributesTable = new AttributesTable();
-
-                    attributesTable.Add("地籍編碼", r.LandCode);
-                    attributesTable.Add("縣市", r.County);
-                    attributesTable.Add("鄉鎮", r.Town);
-                    attributesTable.Add("地段", r.LandName);
-                    attributesTable.Add("地號", r.LandNo);
-
-                    string NoSimp = "";
-                    // 處理母號
-                    string pmSimp = r.PmNo.TrimStart('0');
-                    // 處理子號
-                    string pcSimp = r.PcNo.TrimStart('0');
-
-                    if (pcSimp != "")
-                        NoSimp = pmSimp + "-" + pcSimp;
-                    else
-                        NoSimp = pmSimp;
-
-                    attributesTable.Add("地號簡", NoSimp);
-
-                    attributesTable.Add("登記面積", r.AreaHA);
-                    attributesTable.Add("事務所", r.Unit);
-                    attributesTable.Add("管理單位", r.Manage);
-                    attributesTable.Add("所有權", r.Own);
-
+                    var attributesTable = CadastralShpAttributes.Create(r);
                     features.Add(new Feature(geometry, attributesTable));
                 }
 
@@ -785,32 +697,7 @@ namespace Cadastral.Bll.InfoOverView
                 {
                     var geometry = wktReader.Read(r.Wkt);
 
-                    var attributesTable = new AttributesTable();
-
-                    attributesTable.Add("地籍編碼", r.LandCode);
-                    attributesTable.Add("縣市", r.County);
-                    attributesTable.Add("鄉鎮", r.Town);
-                    attributesTable.Add("地段", r.LandName);
-                    attributesTable.Add("地號", r.LandNo);
-
-                    string NoSimp = "";
-                    // 處理母號
-                    string pmSimp = r.PmNo.TrimStart('0');
-                    // 處理子號
-                    string pcSimp = r.PcNo.TrimStart('0');
-
-                    if (pcSimp != "")
-                        NoSimp = pmSimp + "-" + pcSimp;
-                    else
-                        NoSimp = pmSimp;
-
-                    attributesTable.Add("地號簡", NoSimp);
-
-                    attributesTable.Add("登記面積", r.AreaHA);
-                    attributesTable.Add("事務所", r.Unit);
-                    attributesTable.Add("管理單位", r.Manage);
-                    attributesTable.Add("所有權", r.Own);
-
+                    var attributesTable = CadastralShpAttributes.Create(r);
                     features.Add(new Feature(geometry, attributesTable));
                 }
 
@@ -1170,36 +1057,27 @@ namespace Cadastral.Bll.InfoOverView
                 {
                     var geometry = wktReader.Read(r.wkt97);
 
-                    var attributesTable = new AttributesTable();
-
-                    attributesTable.Add("地籍編", r.landcode);
-                    attributesTable.Add("縣市", r.cityname);
-                    attributesTable.Add("鄉鎮", r.townname);
-                    attributesTable.Add("地段", r.landname);
-                    attributesTable.Add("地號", r.landno);
-
-                    string NoSimp = "";
-                    // 處理母號
-                    string pmSimp = r.pm_no.TrimStart('0');
-                    // 處理子號
-                    string pcSimp = r.pc_no.TrimStart('0');
-
-                    if (pcSimp != "")
-                        NoSimp = pmSimp + "-" + pcSimp;
-                    else
-                        NoSimp = pmSimp;
-
-                    attributesTable.Add("地號簡", NoSimp);
-                    attributesTable.Add("登記面", r.areaha);
-                    attributesTable.Add("登記日", r.regdate);
-                    attributesTable.Add("使用分", r.zoingname);
-                    attributesTable.Add("使用類", r.lclassname);
-                    attributesTable.Add("事務所", r.unit);
-                    attributesTable.Add("地版本", r.ver);
-                    attributesTable.Add("管理單", r.ownermanage);
-                    attributesTable.Add("權屬類", r.ownertype);
-                    attributesTable.Add("權版本", r.over);
-
+                    var attributesTable = CadastralShpAttributes.Create(new ExportShpItem
+                    {
+                        LandCode = r.landcode,
+                        County = r.cityname,
+                        Town = r.townname,
+                        LandName = r.landname,
+                        PmNo = r.pm_no,
+                        PcNo = r.pc_no,
+                        AreaHA = r.areaha,
+                        RegDate = r.regdate,
+                        ZoningName = r.zoingname,
+                        LclassName = r.lclassname,
+                        IsUrban = r.isUrban,
+                        UrbanType = r.urbanType,
+                        Unit = r.unitName,
+                        Version = r.ver,
+                        Manage = r.ownermanage,
+                        Own = r.ownertype,
+                        OVersion = r.over
+                    });
+                    attributesTable.Add("比例", r.ratio);
                     features.Add(new Feature(geometry, attributesTable));
 
                     count++;

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -36,19 +36,17 @@ namespace Cadastral.Bll.ImportFile
         }
         public ApiResult ImportTypeShpFileToDB()
         {
-            ApiResult Result = new ApiResult(new object());
+            string error = Dao.ImportType1ToDB("TYPE1");
 
-            // Dao.ImportType1ToDB("TYPE1");
             // Dao.ImportType2ToDB("TYPE2");
             // Dao.ImportType3ToDB("TYPE3");
             // Dao.ImportType4ToDB("TYPE4");
             // Dao.ImportTypeFWToDB("FW");
             // Dao.ImportTypeMUToDB("MU");
             // Dao.ImprotTypeFFToDB("FF");
-            Dao.UpdateFMGEODATA();
+            // Dao.UpdateFMGEODATA();
 
-            Result = new ApiResult("OK");
-            return Result;
+            return string.IsNullOrEmpty(error) ? new ApiResult((object)"OK") : new ApiResult(error);
         }
         public ApiResult GetUploadShpFileList()
         {

@@ -29,6 +29,9 @@ namespace Cadastral
         public class ForestData // 國有林事業區列表
         {
             public string Sid { get; set; } //異動編號
+            public string Dist { get; set; }
+            public string Area_ha { get; set; }
+            public string Edition { get; set; }
             public string DistName { get; set; } //管處名稱
             public string Wkng { get; set; } //事業區編號
             public string WeildName { get; set; } //事業區名稱
@@ -48,6 +51,10 @@ namespace Cadastral
         public class ProtectionData
         {
             public string Sid { get; set; } //異動編號
+            public string Dist { get; set; }
+            public string Area_ha { get; set; }
+            public string Edition { get; set; }
+            public string Year { get; set; }
             public string DistName { get; set; } //管處名稱
             public string PfName { get; set; } //保安林種類名稱
             public string Pfid { get; set; } //保安林編號
@@ -145,6 +152,8 @@ namespace Cadastral
             public string RegArea { get; set; } //登記面積
             public string ZoningName { get; set; } //使用分區
             public string LclassName { get; set; } //使用分類
+            public string IsUrban { get; set; }
+            public string UrbanType { get; set; }
             public string PmNo { get; set; } //母號
             public string PcNo { get; set; } //子號
             public string WkngName { get; set; }
@@ -253,6 +262,11 @@ namespace Cadastral
             public string typename { get; set; }
             public string manager { get; set; }
             public string name { get; set; }
+            public string sub_name { get; set; }
+            public string area_ha { get; set; }
+            public string note { get; set; }
+            public string edtion { get; set; }
+            public string announce { get; set; }
             public string wkt { get; set; }
         }
         public class FMOtherDetailData
