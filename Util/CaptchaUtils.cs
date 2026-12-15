@@ -45,12 +45,12 @@ namespace Cadastral
         /// <summary>
         /// 隨機每個驗證碼字元的字體列表
         /// </summary>
-        private readonly List<SKFont> fonts = new string[]  {
+        private static readonly SKTypeface[] Typefaces = new string[] {
                         "Arial", "Arial Black", "Calibri", "Cambria", "Verdana",
                         "Trebuchet MS", "Palatino Linotype", "Georgia", "Constantia",
                         "Consolas", "Comic Sans MS", "Century Gothic", "Candara",
                         "Courier New", "Times New Roman"
-                    }.Select(f => new SKFont(SKTypeface.FromFamilyName(f, SKFontStyle.BoldItalic))).ToList();
+                    }.Select(f => SKTypeface.FromFamilyName(f, SKFontStyle.BoldItalic)).ToArray();
 
 
         /// <summary>
@@ -108,7 +108,7 @@ namespace Cadastral
         {
             for (var i = 0; i < lines; i++)
             {
-                var paint = new SKPaint()
+                using var paint = new SKPaint()
                 {
                     IsAntialias = true,
                     Color = GetRandomColor(InterferenceColorDepth),
@@ -181,12 +181,14 @@ namespace Cadastral
             {
                 // 改變角度
                 float tempRndAngle = (float)random.NextDouble();
-                var font = fonts[random.Next(0, fonts.Count)];
-                var paint = new SKPaint(font)
+                var typeface = Typefaces[random.Next(Typefaces.Length)];
+                using var font = new SKFont(typeface, FontSizePx, 1f, tempRndAngle)
+                {
+                    Edging = SKFontEdging.Antialias
+                };
+                using var paint = new SKPaint
                 {
                     IsAntialias = true,
-                    TextSize = FontSizePx,
-                    TextSkewX = tempRndAngle,
                     Color = GetRandomColor(TextColorDepth / 2)
                 };
 
@@ -195,7 +197,7 @@ namespace Cadastral
                     X = (i + 1) * ImageWidth / (text.Length + 1) * 1f,
                     Y = random.Next(MinTextY + FontSizePx, MaxTextY)
                 };
-                canvas.DrawText(text[i].ToString(), point, paint);
+                canvas.DrawText(text[i].ToString(), point.X, point.Y, SKTextAlign.Left, font, paint);
             }
         }
     }

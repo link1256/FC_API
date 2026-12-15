@@ -1,4 +1,4 @@
-using Catfood.Shapefile;
+using Cadastral.Util;
 using ForestCadastralRatio;
 using GeoAPI.CoordinateSystems;
 using GeoAPI.Geometries;
@@ -52,7 +52,6 @@ namespace Cadastral.Dao.ImportFile
             {
                 // 自行讀取 .dbf 檔 (由 .cpg 判定編碼)
                 String dbfFilename = Path.ChangeExtension(shpFilename, ".dbf");
-                String cpgFilename = Path.ChangeExtension(shpFilename, ".cpg");
                 String prjFilename = Path.ChangeExtension(shpFilename, ".prj");
 
                 Int32 nSRID = 4326;
@@ -91,63 +90,13 @@ namespace Cadastral.Dao.ImportFile
                     }
                 }
 
-                Boolean bIsUTF8 = false;
-                if (File.Exists(cpgFilename))
-                {
-                    String strT = File.ReadAllText(cpgFilename);
-                    if (strT.StartsWith("UTF-8", StringComparison.OrdinalIgnoreCase))
-                    {
-                        bIsUTF8 = true;
-                    }
-                }
-                DBFReader dbfReader = new DBFReader(dbfFilename, Encoding.UTF8, bIsUTF8);
-                // 讀出全部的屬性
-                DataTable _attribute = dbfReader.ReadToDataTable();
+                ArrayList features = new ArrayList();
+                foreach (var feature in ShapefileIO.ReadFeatures(shpFilename, dbfFilename, nSRID, Encoding.UTF8))
+                    features.Add(feature);
 
                 nowTime = System.DateTime.Now;
                 TimeSpan tss = nowTime.Subtract(startTime);
                 baseDao.WriteLog(target + "讀取總共花費" + tss.TotalSeconds + "秒");
-
-                // 由 NetTopologySuite 讀取 Shape
-                GeometryFactory factory = new GeometryFactory();
-                ShapefileDataReader shapeFileDataReader = new ShapefileDataReader(shpFilename, factory);
-
-                //Display the shapefile type
-                ShapefileHeader shpHeader = shapeFileDataReader.ShapeHeader;
-
-                //Display the min and max bounds of the shapefile
-                Envelope bounds = shpHeader.Bounds;
-
-                //Read through all records of the shapefile (geometry and attributes) into a feature collection 
-                ArrayList features = new ArrayList();
-                Int32 nCurrentIdx = 0;
-                while (shapeFileDataReader.Read())
-                {
-                    // 由自行載入的 dbf 內容取出屬性
-                    Int32 nFields = _attribute.Columns.Count;
-                    DataRowAdapter adapter = new DataRowAdapter(_attribute.Rows[nCurrentIdx]);
-
-                    AttributesTable attributesTable = new AttributesTable();
-                    for (int i = 0; i < nFields; i++)
-                    {
-                        DataColumn fld = _attribute.Columns[i];
-                        attributesTable.Add(fld.ColumnName, adapter.GetValue(i));
-                    }
-
-                    Feature feature = new Feature();
-                    Geometry geometry = shapeFileDataReader.Geometry;
-                    // 要
-                    geometry.SRID = nSRID;
-
-                    feature.Geometry = geometry;
-                    feature.Attributes = attributesTable;
-                    features.Add(feature);
-
-                    nCurrentIdx++;
-                }
-                //Close and free up any resources
-                shapeFileDataReader.Close();
-                shapeFileDataReader.Dispose();
 
                 String strSQL = @"
                     INSERT INTO [FC_MAIN_DATA] 
@@ -322,7 +271,6 @@ namespace Cadastral.Dao.ImportFile
             {
                 // 自行讀取 .dbf 檔 (由 .cpg 判定編碼)
                 String dbfFilename = Path.ChangeExtension(shpFilename, ".dbf");
-                String cpgFilename = Path.ChangeExtension(shpFilename, ".cpg");
                 String prjFilename = Path.ChangeExtension(shpFilename, ".prj");
 
                 Int32 nSRID = 4326;
@@ -361,63 +309,13 @@ namespace Cadastral.Dao.ImportFile
                     }
                 }
 
-                Boolean bIsUTF8 = false;
-                if (File.Exists(cpgFilename))
-                {
-                    String strT = File.ReadAllText(cpgFilename);
-                    if (strT.StartsWith("UTF-8", StringComparison.OrdinalIgnoreCase))
-                    {
-                        bIsUTF8 = true;
-                    }
-                }
-                DBFReader dbfReader = new DBFReader(dbfFilename, Encoding.UTF8, bIsUTF8);
-                // 讀出全部的屬性
-                DataTable _attribute = dbfReader.ReadToDataTable();
+                ArrayList features = new ArrayList();
+                foreach (var feature in ShapefileIO.ReadFeatures(shpFilename, dbfFilename, nSRID, Encoding.UTF8))
+                    features.Add(feature);
 
                 nowTime = System.DateTime.Now;
                 TimeSpan tss = nowTime.Subtract(startTime);
                 baseDao.WriteLog(target + "讀取總共花費" + tss.TotalSeconds + "秒");
-
-                // 由 NetTopologySuite 讀取 Shape
-                GeometryFactory factory = new GeometryFactory();
-                ShapefileDataReader shapeFileDataReader = new ShapefileDataReader(shpFilename, factory);
-
-                //Display the shapefile type
-                ShapefileHeader shpHeader = shapeFileDataReader.ShapeHeader;
-
-                //Display the min and max bounds of the shapefile
-                Envelope bounds = shpHeader.Bounds;
-
-                //Read through all records of the shapefile (geometry and attributes) into a feature collection 
-                ArrayList features = new ArrayList();
-                Int32 nCurrentIdx = 0;
-                while (shapeFileDataReader.Read())
-                {
-                    // 由自行載入的 dbf 內容取出屬性
-                    Int32 nFields = _attribute.Columns.Count;
-                    DataRowAdapter adapter = new DataRowAdapter(_attribute.Rows[nCurrentIdx]);
-
-                    AttributesTable attributesTable = new AttributesTable();
-                    for (int i = 0; i < nFields; i++)
-                    {
-                        DataColumn fld = _attribute.Columns[i];
-                        attributesTable.Add(fld.ColumnName, adapter.GetValue(i));
-                    }
-
-                    Feature feature = new Feature();
-                    Geometry geometry = shapeFileDataReader.Geometry;
-                    // 要
-                    geometry.SRID = nSRID;
-
-                    feature.Geometry = geometry;
-                    feature.Attributes = attributesTable;
-                    features.Add(feature);
-
-                    nCurrentIdx++;
-                }
-                //Close and free up any resources
-                shapeFileDataReader.Close();
-                shapeFileDataReader.Dispose();
 
                 features.Sort(new FeatureComparer());
 
@@ -592,7 +490,6 @@ namespace Cadastral.Dao.ImportFile
             {
                 // 自行讀取 .dbf 檔 (由 .cpg 判定編碼)
                 String dbfFilename = Path.ChangeExtension(shpFilename, ".dbf");
-                String cpgFilename = Path.ChangeExtension(shpFilename, ".cpg");
                 String prjFilename = Path.ChangeExtension(shpFilename, ".prj");
 
                 Int32 nSRID = 4326;
@@ -631,64 +528,13 @@ namespace Cadastral.Dao.ImportFile
                     }
                 }
 
-                Boolean bIsUTF8 = false;
-                if (File.Exists(cpgFilename))
-                {
-                    String strT = File.ReadAllText(cpgFilename);
-                    if (strT.StartsWith("UTF-8", StringComparison.OrdinalIgnoreCase))
-                    {
-                        bIsUTF8 = true;
-                    }
-                }
-                DBFReader dbfReader = new DBFReader(dbfFilename, Encoding.UTF8, bIsUTF8);
-                // 讀出全部的屬性
-                DataTable _attribute = dbfReader.ReadToDataTable();
+                ArrayList features = new ArrayList();
+                foreach (var feature in ShapefileIO.ReadFeatures(shpFilename, dbfFilename, nSRID, Encoding.UTF8))
+                    features.Add(feature);
 
                 nowTime = System.DateTime.Now;
                 TimeSpan tss = nowTime.Subtract(startTime);
                 baseDao.WriteLog(target + "讀取總共花費" + tss.TotalSeconds + "秒");
-
-                // 由 NetTopologySuite 讀取 Shape
-                GeometryFactory factory = new GeometryFactory();
-                ShapefileDataReader shapeFileDataReader = new ShapefileDataReader(shpFilename, factory);
-
-                //Display the shapefile type
-                ShapefileHeader shpHeader = shapeFileDataReader.ShapeHeader;
-
-                //Display the min and max bounds of the shapefile
-                Envelope bounds = shpHeader.Bounds;
-
-                //Read through all records of the shapefile (geometry and attributes) into a feature collection 
-                ArrayList features = new ArrayList();
-                Int32 nCurrentIdx = 0;
-                while (shapeFileDataReader.Read())
-                {
-                    // 由自行載入的 dbf 內容取出屬性
-                    Int32 nFields = _attribute.Columns.Count;
-                    DataRowAdapter adapter = new DataRowAdapter(_attribute.Rows[nCurrentIdx]);
-                    
-                    AttributesTable attributesTable = new AttributesTable();
-                    for (int i = 0; i < nFields; i++)
-                    {
-                        DataColumn fld = _attribute.Columns[i];
-                        attributesTable.Add(fld.ColumnName, adapter.GetValue(i));
-                    }
-
-                    Feature feature = new Feature();
-                    Geometry geometry = shapeFileDataReader.Geometry;
-
-                    // 要
-                    geometry.SRID = nSRID;
-
-                    feature.Geometry = geometry;
-                    feature.Attributes = attributesTable;
-                    features.Add(feature);
-
-                    nCurrentIdx++;
-                }
-                //Close and free up any resources
-                shapeFileDataReader.Close();
-                shapeFileDataReader.Dispose();
 
                 features.Sort(new FeatureComparer2());
 
@@ -802,7 +648,6 @@ namespace Cadastral.Dao.ImportFile
             {
                 // 自行讀取 .dbf 檔 (由 .cpg 判定編碼)
                 String dbfFilename = Path.ChangeExtension(shpFilename, ".dbf");
-                String cpgFilename = Path.ChangeExtension(shpFilename, ".cpg");
                 String prjFilename = Path.ChangeExtension(shpFilename, ".prj");
 
                 Int32 nSRID = 4326;
@@ -841,64 +686,14 @@ namespace Cadastral.Dao.ImportFile
                     }
                 }
 
-                Boolean bIsUTF8 = false;
-                if (File.Exists(cpgFilename))
-                {
-                    String strT = File.ReadAllText(cpgFilename);
-                    if (strT.StartsWith("UTF-8", StringComparison.OrdinalIgnoreCase))
-                    {
-                        bIsUTF8 = true;
-                    }
-                }
 
-                DBFReader dbfReader = new DBFReader(dbfFilename, Encoding.UTF8, bIsUTF8);
-                // 讀出全部的屬性
-                DataTable _attribute = dbfReader.ReadToDataTable();
+                ArrayList features = new ArrayList();
+                foreach (var feature in ShapefileIO.ReadFeatures(shpFilename, dbfFilename, nSRID, Encoding.UTF8))
+                    features.Add(feature);
 
                 nowTime = System.DateTime.Now;
                 TimeSpan tss = nowTime.Subtract(startTime);
                 baseDao.WriteLog(target + "讀取總共花費" + tss.TotalSeconds + "秒");
-
-                // 由 NetTopologySuite 讀取 Shape
-                GeometryFactory factory = new GeometryFactory();
-                ShapefileDataReader shapeFileDataReader = new ShapefileDataReader(shpFilename, factory);
-
-                //Display the shapefile type
-                ShapefileHeader shpHeader = shapeFileDataReader.ShapeHeader;
-
-                //Display the min and max bounds of the shapefile
-                Envelope bounds = shpHeader.Bounds;
-
-                //Read through all records of the shapefile (geometry and attributes) into a feature collection 
-                ArrayList features = new ArrayList();
-                Int32 nCurrentIdx = 0;
-                while (shapeFileDataReader.Read())
-                {
-                    // 由自行載入的 dbf 內容取出屬性
-                    Int32 nFields = _attribute.Columns.Count;
-                    DataRowAdapter adapter = new DataRowAdapter(_attribute.Rows[nCurrentIdx]);
-
-                    AttributesTable attributesTable = new AttributesTable();
-                    for (int i = 0; i < nFields; i++)
-                    {
-                        DataColumn fld = _attribute.Columns[i];
-                        attributesTable.Add(fld.ColumnName, adapter.GetValue(i));
-                    }
-
-                    Feature feature = new Feature();
-                    Geometry geometry = shapeFileDataReader.Geometry;
-                    // 要
-                    geometry.SRID = nSRID;
-
-                    feature.Geometry = geometry;
-                    feature.Attributes = attributesTable;
-                    features.Add(feature);
-
-                    nCurrentIdx++;
-                }
-                //Close and free up any resources
-                shapeFileDataReader.Close();
-                shapeFileDataReader.Dispose();
 
                 String strSQL = @"
                     INSERT INTO [FM_RECREATION_DATA] 
@@ -995,7 +790,6 @@ namespace Cadastral.Dao.ImportFile
             {
                 // 自行讀取 .dbf 檔 (由 .cpg 判定編碼)
                 String dbfFilename = Path.ChangeExtension(shpFilename, ".dbf");
-                String cpgFilename = Path.ChangeExtension(shpFilename, ".cpg");
                 String prjFilename = Path.ChangeExtension(shpFilename, ".prj");
 
                 Int32 nSRID = 4326;
@@ -1034,63 +828,13 @@ namespace Cadastral.Dao.ImportFile
                     }
                 }
 
-                Boolean bIsUTF8 = false;
-                if (File.Exists(cpgFilename))
-                {
-                    String strT = File.ReadAllText(cpgFilename);
-                    if (strT.StartsWith("UTF-8", StringComparison.OrdinalIgnoreCase))
-                    {
-                        bIsUTF8 = true;
-                    }
-                }
-                DBFReader dbfReader = new DBFReader(dbfFilename, Encoding.UTF8, bIsUTF8);
-                // 讀出全部的屬性
-                DataTable _attribute = dbfReader.ReadToDataTable();
+                ArrayList features = new ArrayList();
+                foreach (var feature in ShapefileIO.ReadFeatures(shpFilename, dbfFilename, nSRID, Encoding.UTF8))
+                    features.Add(feature);
 
                 nowTime = System.DateTime.Now;
                 TimeSpan tss = nowTime.Subtract(startTime);
                 baseDao.WriteLog(target + "讀取總共花費" + tss.TotalSeconds + "秒");
-
-                // 由 NetTopologySuite 讀取 Shape
-                GeometryFactory factory = new GeometryFactory();
-                ShapefileDataReader shapeFileDataReader = new ShapefileDataReader(shpFilename, factory);
-
-                //Display the shapefile type
-                ShapefileHeader shpHeader = shapeFileDataReader.ShapeHeader;
-
-                //Display the min and max bounds of the shapefile
-                Envelope bounds = shpHeader.Bounds;
-
-                //Read through all records of the shapefile (geometry and attributes) into a feature collection 
-                ArrayList features = new ArrayList();
-                Int32 nCurrentIdx = 0;
-                while (shapeFileDataReader.Read())
-                {
-                    // 由自行載入的 dbf 內容取出屬性
-                    Int32 nFields = _attribute.Columns.Count;
-                    DataRowAdapter adapter = new DataRowAdapter(_attribute.Rows[nCurrentIdx]);
-
-                    AttributesTable attributesTable = new AttributesTable();
-                    for (int i = 0; i < nFields; i++)
-                    {
-                        DataColumn fld = _attribute.Columns[i];
-                        attributesTable.Add(fld.ColumnName, adapter.GetValue(i));
-                    }
-
-                    Feature feature = new Feature();
-                    Geometry geometry = shapeFileDataReader.Geometry;
-                    // 要
-                    geometry.SRID = nSRID;
-
-                    feature.Geometry = geometry;
-                    feature.Attributes = attributesTable;
-                    features.Add(feature);
-
-                    nCurrentIdx++;
-                }
-                //Close and free up any resources
-                shapeFileDataReader.Close();
-                shapeFileDataReader.Dispose();
 
                 String strSQL = @"
                     INSERT INTO [FM_RESEARCH_DATA] 
@@ -1290,7 +1034,6 @@ namespace Cadastral.Dao.ImportFile
 
                 // 自行讀取 .dbf 檔 (由 .cpg 判定編碼)
                 String dbfFilename = Path.ChangeExtension(shpFilename, ".dbf");
-                String cpgFilename = Path.ChangeExtension(shpFilename, ".cpg");
                 String prjFilename = Path.ChangeExtension(shpFilename, ".prj");
 
                 Int32 nSRID = 4326;
@@ -1329,64 +1072,13 @@ namespace Cadastral.Dao.ImportFile
                     }
                 }
 
-                Boolean bIsUTF8 = false;
-                if (File.Exists(cpgFilename))
-                {
-                    String strT = File.ReadAllText(cpgFilename);
-                    if (strT.StartsWith("UTF-8", StringComparison.OrdinalIgnoreCase))
-                    {
-                        bIsUTF8 = true;
-                    }
-                }
-                DBFReader dbfReader = new DBFReader(dbfFilename, Encoding.UTF8, bIsUTF8);
-                // 讀出全部的屬性
-                DataTable _attribute = dbfReader.ReadToDataTable();
+                ArrayList features = new ArrayList();
+                foreach (var feature in ShapefileIO.ReadFeatures(shpFilename, dbfFilename, nSRID, Encoding.UTF8))
+                    features.Add(feature);
 
                 nowTime = System.DateTime.Now;
                 TimeSpan tss = nowTime.Subtract(startTime);
                 baseDao.WriteLog(target + "讀取總共花費" + tss.TotalSeconds + "秒");
-
-                // 由 NetTopologySuite 讀取 Shape
-                GeometryFactory factory = new GeometryFactory();
-                ShapefileDataReader shapeFileDataReader = new ShapefileDataReader(shpFilename, factory);
-
-                //Display the shapefile type
-                ShapefileHeader shpHeader = shapeFileDataReader.ShapeHeader;
-
-                //Display the min and max bounds of the shapefile
-                Envelope bounds = shpHeader.Bounds;
-
-                //Read through all records of the shapefile (geometry and attributes) into a feature collection 
-                ArrayList features = new ArrayList();
-                Int32 nCurrentIdx = 0;
-                while (shapeFileDataReader.Read())
-                {
-                    // 由自行載入的 dbf 內容取出屬性
-
-                    Int32 nFields = _attribute.Columns.Count;
-                    DataRowAdapter adapter = new DataRowAdapter(_attribute.Rows[nCurrentIdx]);
-
-                    AttributesTable attributesTable = new AttributesTable();
-                    for (int i = 0; i < nFields; i++)
-                    {
-                        DataColumn fld = _attribute.Columns[i];
-                        attributesTable.Add(fld.ColumnName, adapter.GetValue(i));
-                    }
-
-                    Feature feature = new Feature();
-                    Geometry geometry = shapeFileDataReader.Geometry;
-                    // 要
-                    geometry.SRID = nSRID;
-
-                    feature.Geometry = geometry;
-                    feature.Attributes = attributesTable;
-                    features.Add(feature);
-
-                    nCurrentIdx++;
-                }
-                //Close and free up any resources
-                shapeFileDataReader.Close();
-                shapeFileDataReader.Dispose();
 
                 String strSQL = @"
                     INSERT INTO [FW_MAIN_DATA] 
@@ -1508,7 +1200,6 @@ namespace Cadastral.Dao.ImportFile
             {
                 // 自行讀取 .dbf 檔 (由 .cpg 判定編碼)
                 String dbfFilename = Path.ChangeExtension(shpFilename, ".dbf");
-                String cpgFilename = Path.ChangeExtension(shpFilename, ".cpg");
                 String prjFilename = Path.ChangeExtension(shpFilename, ".prj");
 
                 Int32 nSRID = 4326;
@@ -1547,64 +1238,13 @@ namespace Cadastral.Dao.ImportFile
                     }
                 }
 
-                Boolean bIsUTF8 = false;
-                if (File.Exists(cpgFilename))
-                {
-                    String strT = File.ReadAllText(cpgFilename);
-                    if (strT.StartsWith("UTF-8", StringComparison.OrdinalIgnoreCase))
-                    {
-                        bIsUTF8 = true;
-                    }
-                }
-                DBFReader dbfReader = new DBFReader(dbfFilename, Encoding.UTF8, bIsUTF8);
-                // 讀出全部的屬性
-                DataTable _attribute = dbfReader.ReadToDataTable();
+                ArrayList features = new ArrayList();
+                foreach (var feature in ShapefileIO.ReadFeatures(shpFilename, dbfFilename, nSRID, Encoding.UTF8))
+                    features.Add(feature);
 
                 nowTime = System.DateTime.Now;
                 TimeSpan tss = nowTime.Subtract(startTime);
                 baseDao.WriteLog(target + "讀取總共花費" + tss.TotalSeconds + "秒");
-
-                // 由 NetTopologySuite 讀取 Shape
-                GeometryFactory factory = new GeometryFactory();
-                ShapefileDataReader shapeFileDataReader = new ShapefileDataReader(shpFilename, factory);
-
-                //Display the shapefile type
-                ShapefileHeader shpHeader = shapeFileDataReader.ShapeHeader;
-
-                //Display the min and max bounds of the shapefile
-                Envelope bounds = shpHeader.Bounds;
-
-                //Read through all records of the shapefile (geometry and attributes) into a feature collection 
-                ArrayList features = new ArrayList();
-                Int32 nCurrentIdx = 0;
-                while (shapeFileDataReader.Read())
-                {
-                    // 由自行載入的 dbf 內容取出屬性
-
-                    Int32 nFields = _attribute.Columns.Count;
-                    DataRowAdapter adapter = new DataRowAdapter(_attribute.Rows[nCurrentIdx]);
-
-                    AttributesTable attributesTable = new AttributesTable();
-                    for (int i = 0; i < nFields; i++)
-                    {
-                        DataColumn fld = _attribute.Columns[i];
-                        attributesTable.Add(fld.ColumnName, adapter.GetValue(i));
-                    }
-
-                    Feature feature = new Feature();
-                    Geometry geometry = shapeFileDataReader.Geometry;
-                    // 要
-                    geometry.SRID = nSRID;
-
-                    feature.Geometry = geometry;
-                    feature.Attributes = attributesTable;
-                    features.Add(feature);
-
-                    nCurrentIdx++;
-                }
-                //Close and free up any resources
-                shapeFileDataReader.Close();
-                shapeFileDataReader.Dispose();
 
                 String strSQL = @"
                     INSERT INTO [MGT_Unit]
@@ -1692,7 +1332,6 @@ namespace Cadastral.Dao.ImportFile
             {
                 // 自行讀取 .dbf 檔 (由 .cpg 判定編碼)
                 String dbfFilename = Path.ChangeExtension(shpFilename, ".dbf");
-                String cpgFilename = Path.ChangeExtension(shpFilename, ".cpg");
                 String prjFilename = Path.ChangeExtension(shpFilename, ".prj");
 
                 Int32 nSRID = 3826;
@@ -1731,67 +1370,13 @@ namespace Cadastral.Dao.ImportFile
                     }
                 }
 
-                Boolean bIsUTF8 = false;
-                if (File.Exists(cpgFilename))
-                {
-                    String strT = File.ReadAllText(cpgFilename);
-                    if (strT.StartsWith("UTF-8", StringComparison.OrdinalIgnoreCase))
-                    {
-                        bIsUTF8 = true;
-                    }
-                }
-                DBFReader dbfReader = new DBFReader(dbfFilename, Encoding.UTF8, bIsUTF8);
-                // 讀出全部的屬性
-                DataTable _attribute = dbfReader.ReadToDataTable();
+                ArrayList features = new ArrayList();
+                foreach (var feature in ShapefileIO.ReadFeatures(shpFilename, dbfFilename, nSRID, Encoding.UTF8))
+                    features.Add(feature);
 
                 nowTime = System.DateTime.Now;
                 TimeSpan tss = nowTime.Subtract(startTime);
                 baseDao.WriteLog(target + "讀取總共花費" + tss.TotalSeconds + "秒");
-
-                // 由 NetTopologySuite 讀取 Shape
-                GeometryFactory factory = new GeometryFactory();
-                ShapefileDataReader shapeFileDataReader = new ShapefileDataReader(shpFilename, factory);
-
-                //Display the shapefile type
-                ShapefileHeader shpHeader = shapeFileDataReader.ShapeHeader;
-
-                //Display the min and max bounds of the shapefile
-                Envelope bounds = shpHeader.Bounds;
-
-                //Read through all records of the shapefile (geometry and attributes) into a feature collection 
-                ArrayList features = new ArrayList();
-                Int32 nCurrentIdx = 0;
-                while (shapeFileDataReader.Read())
-                {
-                    // 由自行載入的 dbf 內容取出屬性
-
-                    Int32 nFields = _attribute.Columns.Count;
-                    DataRowAdapter adapter = new DataRowAdapter(_attribute.Rows[nCurrentIdx]);
-
-                    AttributesTable attributesTable = new AttributesTable();
-                    for (int i = 0; i < nFields; i++)
-                    {
-                        DataColumn fld = _attribute.Columns[i];
-                        attributesTable.Add(fld.ColumnName, adapter.GetValue(i));
-                    }
-
-                    Feature feature = new Feature();
-                    Geometry geometry = shapeFileDataReader.Geometry;
-                    // 要
-                    geometry.SRID = nSRID;
-
-                    feature.Geometry = geometry;
-                    feature.Attributes = attributesTable;
-                    features.Add(feature);
-
-                    nCurrentIdx++;
-                }
-
-                features.Sort(new FeatureComparer3());
-
-                //Close and free up any resources
-                shapeFileDataReader.Close();
-                shapeFileDataReader.Dispose();
 
                 String strSQL = @"
                     INSERT INTO [FM_WKNG_DATA] 
@@ -2007,7 +1592,6 @@ namespace Cadastral.Dao.ImportFile
             {
                 // 自行讀取 .dbf 檔 (由 .cpg 判定編碼)
                 String dbfFilename = Path.ChangeExtension(shpFilename, ".dbf");
-                String cpgFilename = Path.ChangeExtension(shpFilename, ".cpg");
                 String prjFilename = Path.ChangeExtension(shpFilename, ".prj");
 
                 Int32 nSRID = 4326;
@@ -2046,61 +1630,12 @@ namespace Cadastral.Dao.ImportFile
                     }
                 }
 
-                Boolean bIsUTF8 = false;
-                if (File.Exists(cpgFilename))
-                {
-                    String strT = File.ReadAllText(cpgFilename);
-                    if (strT.StartsWith("UTF-8", StringComparison.OrdinalIgnoreCase))
-                    {
-                        bIsUTF8 = true;
-                    }
-                }
-                DBFReader dbfReader = new DBFReader(dbfFilename, Encoding.UTF8, bIsUTF8);
-                // 讀出全部的屬性
-                DataTable _attribute = dbfReader.ReadToDataTable();
+                foreach (var feature in ShapefileIO.ReadFeatures(shpFilename, dbfFilename, nSRID, Encoding.UTF8))
+                    features.Add(feature);
 
                 nowTime = System.DateTime.Now;
                 TimeSpan tss = nowTime.Subtract(startTime);
                 baseDao.WriteLog("讀取總共花費" + tss.TotalSeconds + "秒");
-
-                // 由 NetTopologySuite 讀取 Shape
-                GeometryFactory factory = new GeometryFactory();
-                ShapefileDataReader shapeFileDataReader = new ShapefileDataReader(shpFilename, factory);
-
-                //Display the shapefile type
-                ShapefileHeader shpHeader = shapeFileDataReader.ShapeHeader;
-
-                //Display the min and max bounds of the shapefile
-                Envelope bounds = shpHeader.Bounds;
-
-                //Read through all records of the shapefile (geometry and attributes) into a feature collection 
-                Int32 nCurrentIdx = 0;
-                while (shapeFileDataReader.Read())
-                {
-                    // 由自行載入的 dbf 內容取出屬性
-                    Int32 nFields = _attribute.Columns.Count;
-                    DataRowAdapter adapter = new DataRowAdapter(_attribute.Rows[nCurrentIdx]);
-
-                    AttributesTable attributesTable = new AttributesTable();
-                    for (int i = 0; i < nFields; i++)
-                    {
-                        DataColumn fld = _attribute.Columns[i];
-                        attributesTable.Add(fld.ColumnName, adapter.GetValue(i));
-                    }
-
-                    Feature feature = new Feature();
-                    Geometry geometry = shapeFileDataReader.Geometry;
-
-                    geometry.SRID = nSRID;
-                    feature.Geometry = geometry;
-                    feature.Attributes = attributesTable;
-                    features.Add(feature);
-                    
-                    nCurrentIdx++;
-                }
-                //Close and free up any resources
-                shapeFileDataReader.Close();
-                shapeFileDataReader.Dispose();
             }
             catch (Exception ex)
             {
@@ -3489,11 +3024,7 @@ WHERE  [LAND_CODE] NOT IN (
                 var shapeFileCpgName = Path.Combine(shapeFilePath, $"{name}.cpg");
 
                 // Create the shapefile
-                var outGeomFactory = GeometryFactory.Default;
-                var writer = new ShapefileDataWriter(shapeFileName, outGeomFactory, Encoding.UTF8);
-                var outDbaseHeader = ShapefileDataWriter.GetHeader(features[0], features.Count, Encoding.UTF8);
-                writer.Header = outDbaseHeader;
-                writer.Write(features);
+                ShapefileIO.Write(shapeFileName, features);
 
                 // Create the projection file
                 using (var streamWriter = new StreamWriter(shapeFilePrjName))
@@ -3570,11 +3101,7 @@ WHERE  [LAND_CODE] NOT IN (
                 var shapeFileCpgName = Path.Combine(shapeFilePath, $"{name}.cpg");
 
                 // Create the shapefile
-                var outGeomFactory = GeometryFactory.Default;
-                var writer = new ShapefileDataWriter(shapeFileName, outGeomFactory, Encoding.UTF8);
-                var outDbaseHeader = ShapefileDataWriter.GetHeader(features[0], features.Count, Encoding.UTF8);
-                writer.Header = outDbaseHeader;
-                writer.Write(features);
+                ShapefileIO.Write(shapeFileName, features);
 
                 // Create the projection file
                 using (var streamWriter = new StreamWriter(shapeFilePrjName))
@@ -3653,11 +3180,7 @@ WHERE  [LAND_CODE] NOT IN (
                 var shapeFileCpgName = Path.Combine(shapeFilePath, $"{name}.cpg");
 
                 // Create the shapefile
-                var outGeomFactory = GeometryFactory.Default;
-                var writer = new ShapefileDataWriter(shapeFileName, outGeomFactory, Encoding.UTF8);
-                var outDbaseHeader = ShapefileDataWriter.GetHeader(features[0], features.Count, Encoding.UTF8);
-                writer.Header = outDbaseHeader;
-                writer.Write(features);
+                ShapefileIO.Write(shapeFileName, features);
 
                 // Create the projection file
                 using (var streamWriter = new StreamWriter(shapeFilePrjName))
@@ -3732,11 +3255,7 @@ WHERE  [LAND_CODE] NOT IN (
                 var shapeFileCpgName = Path.Combine(shapeFilePath, $"{name}.cpg");
 
                 // Create the shapefile
-                var outGeomFactory = GeometryFactory.Default;
-                var writer = new ShapefileDataWriter(shapeFileName, outGeomFactory, Encoding.UTF8);
-                var outDbaseHeader = ShapefileDataWriter.GetHeader(features[0], features.Count, Encoding.UTF8);
-                writer.Header = outDbaseHeader;
-                writer.Write(features);
+                ShapefileIO.Write(shapeFileName, features);
 
                 // Create the projection file
                 using (var streamWriter = new StreamWriter(shapeFilePrjName))
@@ -3872,54 +3391,13 @@ WHERE  [LAND_CODE] NOT IN (
                     }
                 }
 
-                Boolean bIsUTF8 = false;
-                Encoding dbfcode = Encoding.UTF8;
+                Encoding dbfcode = File.Exists(cpgFilename)
+                    ? (File.ReadAllText(cpgFilename).StartsWith("UTF-8", StringComparison.OrdinalIgnoreCase) ? Encoding.UTF8 : ShapefileIO.Big5)
+                    : (IsBig5Encoding(dbfFilename) ? ShapefileIO.Big5 : Encoding.UTF8);
 
-                if (File.Exists(cpgFilename))
-                {
-                    String strT = File.ReadAllText(cpgFilename);
-                    if (strT.StartsWith("UTF-8", StringComparison.OrdinalIgnoreCase))
-                    {
-                        bIsUTF8 = true;
-                    }
-                    else
-                    {
-                        dbfcode = Encoding.GetEncoding(950);
-                    }
-                }
-                else
-                {
-                    bool isbig5 = IsBig5Encoding(dbfFilename);
-                    if (isbig5 == false)
-                    {
-                        bIsUTF8 = true;
-                    }
-                    else
-                    {
-                        dbfcode = Encoding.GetEncoding(950);
-                    }
-                }
-
-                DBFReader dbfReader = new DBFReader(dbfFilename, dbfcode, bIsUTF8);
-                // 讀出屬性DATA
-                DataTable _data = dbfReader.ReadToDataTable();
-                
-                nowTime = System.DateTime.Now;
-                TimeSpan tss = nowTime.Subtract(startTime);
-                baseDao.WriteLog("otherdata讀取總共花費" + tss.TotalSeconds + "秒");
-                
-                dbfReader.Dispose();
-
-                //筆數
-                data.DataCount = _data.Rows.Count;
-
-                // 處理欄位
-                List<string> attrs = new List<string>();
-                foreach (DataColumn c in _data.Columns)
-                {
-                    attrs.Add(c.ColumnName);
-                }
-                data.Cols = attrs;
+                var summary = ShapefileIO.ReadDbfSummary(dbfFilename, dbfcode);
+                data.DataCount = summary.Count;
+                data.Cols = summary.Names;
             }
             catch (Exception ex)
             {
@@ -3930,7 +3408,7 @@ WHERE  [LAND_CODE] NOT IN (
         }
         public static bool IsBig5Encoding(byte[] bytes)
         {
-            Encoding big5 = Encoding.GetEncoding(950);
+            Encoding big5 = ShapefileIO.Big5;
             //將byte[]轉為string再轉回byte[]看位元數是否有變
             int sq = Math.Abs(bytes.Length - big5.GetByteCount(big5.GetString(bytes)));
 
@@ -4062,83 +3540,17 @@ WHERE  [LAND_CODE] NOT IN (
                     }
                 }
 
-                Boolean bIsUTF8 = false;
-                Encoding dbfcode = Encoding.UTF8;
+                Encoding dbfcode = File.Exists(cpgFilename)
+                    ? (File.ReadAllText(cpgFilename).StartsWith("UTF-8", StringComparison.OrdinalIgnoreCase) ? Encoding.UTF8 : ShapefileIO.Big5)
+                    : (IsBig5Encoding(dbfFilename) ? ShapefileIO.Big5 : Encoding.UTF8);
 
-                if (File.Exists(cpgFilename))
-                {
-                    String strT = File.ReadAllText(cpgFilename);
-                    if (strT.StartsWith("UTF-8", StringComparison.OrdinalIgnoreCase))
-                    {
-                        bIsUTF8 = true;
-                    }
-                    else
-                    {
-                        dbfcode = Encoding.GetEncoding(950);
-                    }
-                }
-                else
-                {
-                    bool isbig5 = IsBig5Encoding(dbfFilename);
-                    if (isbig5 == false)
-                    {
-                        bIsUTF8 = true;
-                    }
-                    else
-                    {
-                        dbfcode = Encoding.GetEncoding(950);
-                    }
-                }
+                ArrayList features = new ArrayList();
+                foreach (var feature in ShapefileIO.ReadFeatures(shpFilename, dbfFilename, nSRID, dbfcode))
+                    features.Add(feature);
 
-                DBFReader dbfReader = new DBFReader(dbfFilename, dbfcode, bIsUTF8);
-                // 讀出屬性DATA
-                DataTable _attribute = dbfReader.ReadToDataTable();
-                
                 nowTime = System.DateTime.Now;
                 TimeSpan tss = nowTime.Subtract(startTime);
                 baseDao.WriteLog("test讀取總共花費" + tss.TotalSeconds + "秒");
-
-                // 由 NetTopologySuite 讀取 Shape
-                GeometryFactory factory = new GeometryFactory();
-                ShapefileDataReader shapeFileDataReader = new ShapefileDataReader(shpFilename, factory);
-
-                //Display the shapefile type
-                ShapefileHeader shpHeader = shapeFileDataReader.ShapeHeader;
-
-                //Display the min and max bounds of the shapefile
-                Envelope bounds = shpHeader.Bounds;
-
-                //Read through all records of the shapefile (geometry and attributes) into a feature collection 
-                ArrayList features = new ArrayList();
-                Int32 nCurrentIdx = 0;
-                while (shapeFileDataReader.Read())
-                {
-                    // 由自行載入的 dbf 內容取出屬性
-                    Int32 nFields = _attribute.Columns.Count;
-                    DataRowAdapter adapter = new DataRowAdapter(_attribute.Rows[nCurrentIdx]);
-
-                    AttributesTable attributesTable = new AttributesTable();
-                    for (int i = 0; i < nFields; i++)
-                    {
-                        DataColumn fld = _attribute.Columns[i];
-                        attributesTable.Add(fld.ColumnName, adapter.GetValue(i));
-                    }
-
-                    Feature feature = new Feature();
-                    Geometry geometry = shapeFileDataReader.Geometry;
-                    // 要
-                    geometry.SRID = nSRID;
-
-                    feature.Geometry = geometry;
-                    feature.Attributes = attributesTable;
-                    features.Add(feature);
-
-                    nCurrentIdx++;
-                }
-                //Close and free up any resources
-                shapeFileDataReader.Close();
-                shapeFileDataReader.Dispose();
-                dbfReader.Dispose();
 
                 // 清空 Source 用以等等暫存目標的資料
                 string tSQL = string.Empty;
@@ -4657,7 +4069,6 @@ WHERE  [LAND_CODE] NOT IN (
             {
                 // 自行讀取 .dbf 檔 (由 .cpg 判定編碼)
                 String dbfFilename = Path.ChangeExtension(shpFilename, ".dbf");
-                String cpgFilename = Path.ChangeExtension(shpFilename, ".cpg");
                 String prjFilename = Path.ChangeExtension(shpFilename, ".prj");
 
                 Int32 nSRID = 3826;
@@ -4696,63 +4107,13 @@ WHERE  [LAND_CODE] NOT IN (
                     }
                 }
 
-                Boolean bIsUTF8 = false;
-                if (File.Exists(cpgFilename))
-                {
-                    String strT = File.ReadAllText(cpgFilename);
-                    if (strT.StartsWith("UTF-8", StringComparison.OrdinalIgnoreCase))
-                    {
-                        bIsUTF8 = true;
-                    }
-                }
-                DBFReader dbfReader = new DBFReader(dbfFilename, Encoding.UTF8, bIsUTF8);
-                // 讀出全部的屬性
-                DataTable _attribute = dbfReader.ReadToDataTable();
+                ArrayList features = new ArrayList();
+                foreach (var feature in ShapefileIO.ReadFeatures(shpFilename, dbfFilename, nSRID, Encoding.UTF8))
+                    features.Add(feature);
 
                 nowTime = System.DateTime.Now;
                 TimeSpan tss = nowTime.Subtract(startTime);
                 baseDao.WriteLog("UpdateFMGEODATA" + "讀取總共花費" + tss.TotalSeconds + "秒");
-
-                // 由 NetTopologySuite 讀取 Shape
-                GeometryFactory factory = new GeometryFactory();
-                ShapefileDataReader shapeFileDataReader = new ShapefileDataReader(shpFilename, factory);
-
-                //Display the shapefile type
-                ShapefileHeader shpHeader = shapeFileDataReader.ShapeHeader;
-
-                //Display the min and max bounds of the shapefile
-                Envelope bounds = shpHeader.Bounds;
-
-                //Read through all records of the shapefile (geometry and attributes) into a feature collection 
-                ArrayList features = new ArrayList();
-                Int32 nCurrentIdx = 0;
-                while (shapeFileDataReader.Read())
-                {
-                    // 由自行載入的 dbf 內容取出屬性
-                    Int32 nFields = _attribute.Columns.Count;
-                    DataRowAdapter adapter = new DataRowAdapter(_attribute.Rows[nCurrentIdx]);
-
-                    AttributesTable attributesTable = new AttributesTable();
-                    for (int i = 0; i < nFields; i++)
-                    {
-                        DataColumn fld = _attribute.Columns[i];
-                        attributesTable.Add(fld.ColumnName, adapter.GetValue(i));
-                    }
-
-                    Feature feature = new Feature();
-                    Geometry geometry = shapeFileDataReader.Geometry;
-                    // 要
-                    geometry.SRID = nSRID;
-
-                    feature.Geometry = geometry;
-                    feature.Attributes = attributesTable;
-                    features.Add(feature);
-
-                    nCurrentIdx++;
-                }
-                //Close and free up any resources
-                shapeFileDataReader.Close();
-                shapeFileDataReader.Dispose();
 
                 String strSQL = @"
                     UPDATE [FM_GEO_DATA] 

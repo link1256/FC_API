@@ -2,7 +2,6 @@
 using System.Data;
 using System.IO;
 using System.Text;
-using Catfood.Shapefile;
 using GeoAPI.CoordinateSystems;
 using NetTopologySuite.Features;
 using NetTopologySuite.Geometries;

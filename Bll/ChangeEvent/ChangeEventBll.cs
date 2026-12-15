@@ -1,4 +1,5 @@
-﻿using System;
+﻿using Cadastral.Util;
+using System;
 using System.Collections.Generic;
 using Cadastral.Dao.ChangeEvent;
 using Microsoft.AspNetCore.Hosting;
@@ -263,20 +264,14 @@ namespace Cadastral.Bll.ChangeEvent
                     Directory.CreateDirectory(shapeFilePath);
 
                 var name = "匯出圖資";
-                // Construct the shapefile name. Don't add the .shp extension or the ShapefileDataWriter will 
-                // produce an unwanted shapefile
                 var shapeFileName = Path.Combine(shapeFilePath, name);
                 var shapeFilePrjName = Path.Combine(shapeFilePath, $"{name}.prj");
                 var shapeFileCpgName = Path.Combine(shapeFilePath, $"{name}.cpg");
 
                 // Create the shapefile
-                var outGeomFactory = GeometryFactory.Default;
-                var writer = new ShapefileDataWriter(shapeFileName, outGeomFactory, Encoding.UTF8);
                 if (features.Count > 0)
                 {
-                    var outDbaseHeader = ShapefileDataWriter.GetHeader(features[0], features.Count, Encoding.UTF8);
-                    writer.Header = outDbaseHeader;
-                    writer.Write(features);
+                    ShapefileIO.Write(shapeFileName, features);
 
                     // Create the projection file
                     using (var streamWriter = new StreamWriter(shapeFilePrjName))
@@ -947,20 +942,14 @@ namespace Cadastral.Bll.ChangeEvent
 
                 var name = "匯出圖資";
                 if (_postData.ShpName != null) name = _postData.ShpName;
-                // Construct the shapefile name. Don't add the .shp extension or the ShapefileDataWriter will 
-                // produce an unwanted shapefile
                 var shapeFileName = Path.Combine(shapeFilePath, name);
                 var shapeFilePrjName = Path.Combine(shapeFilePath, $"{name}.prj");
                 var shapeFileCpgName = Path.Combine(shapeFilePath, $"{name}.cpg");
 
                 // Create the shapefile
-                var outGeomFactory = GeometryFactory.Default;
-                var writer = new ShapefileDataWriter(shapeFileName, outGeomFactory, Encoding.UTF8);
                 if (features.Count > 0)
                 {
-                    var outDbaseHeader = ShapefileDataWriter.GetHeader(features[0], features.Count, Encoding.UTF8);
-                    writer.Header = outDbaseHeader;
-                    writer.Write(features);
+                    ShapefileIO.Write(shapeFileName, features);
 
                     // Create the projection file
                     using (var streamWriter = new StreamWriter(shapeFilePrjName))

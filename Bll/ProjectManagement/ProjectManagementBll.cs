@@ -7,7 +7,6 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Identity.Client;
 using NetTopologySuite.Features;
 using NetTopologySuite.Geometries;
 using NetTopologySuite.IO;
@@ -175,18 +174,12 @@ namespace Cadastral.Bll.ProjectManagement
 
                 var name = "匯出圖資";
                 if (_postData.ShpName != null) name = _postData.ShpName;
-                // Construct the shapefile name. Don't add the .shp extension or the ShapefileDataWriter will 
-                // produce an unwanted shapefile
                 var shapeFileName = Path.Combine(shapeFilePath, name);
                 var shapeFilePrjName = Path.Combine(shapeFilePath, $"{name}.prj");
                 var shapeFileCpgName = Path.Combine(shapeFilePath, $"{name}.cpg");
 
                 // Create the shapefile
-                var outGeomFactory = GeometryFactory.Default;
-                var writer = new ShapefileDataWriter(shapeFileName, outGeomFactory, Encoding.UTF8);
-                var outDbaseHeader = ShapefileDataWriter.GetHeader(features[0], features.Count, Encoding.UTF8);
-                writer.Header = outDbaseHeader;
-                writer.Write(features);
+                ShapefileIO.Write(shapeFileName, features);
 
                 // Create the projection file
                 using (var streamWriter = new StreamWriter(shapeFilePrjName))
@@ -263,18 +256,12 @@ namespace Cadastral.Bll.ProjectManagement
 
                 var name = "匯出圖資";
                 if (_postData.ShpName != null) name = _postData.ShpName;
-                // Construct the shapefile name. Don't add the .shp extension or the ShapefileDataWriter will 
-                // produce an unwanted shapefile
                 var shapeFileName = Path.Combine(shapeFilePath, name);
                 var shapeFilePrjName = Path.Combine(shapeFilePath, $"{name}.prj");
                 var shapeFileCpgName = Path.Combine(shapeFilePath, $"{name}.cpg");
 
                 // Create the shapefile
-                var outGeomFactory = GeometryFactory.Default;
-                var writer = new ShapefileDataWriter(shapeFileName, outGeomFactory, Encoding.UTF8);
-                var outDbaseHeader = ShapefileDataWriter.GetHeader(features[0], features.Count, Encoding.UTF8);
-                writer.Header = outDbaseHeader;
-                writer.Write(features);
+                ShapefileIO.Write(shapeFileName, features);
 
                 // Create the projection file
                 using (var streamWriter = new StreamWriter(shapeFilePrjName))
@@ -346,18 +333,12 @@ namespace Cadastral.Bll.ProjectManagement
 
                 var name = "匯出圖資";
                 if (_postData.ShpName != null) name = _postData.ShpName;
-                // Construct the shapefile name. Don't add the .shp extension or the ShapefileDataWriter will 
-                // produce an unwanted shapefile
                 var shapeFileName = Path.Combine(shapeFilePath, name);
                 var shapeFilePrjName = Path.Combine(shapeFilePath, $"{name}.prj");
                 var shapeFileCpgName = Path.Combine(shapeFilePath, $"{name}.cpg");
 
                 // Create the shapefile
-                var outGeomFactory = GeometryFactory.Default;
-                var writer = new ShapefileDataWriter(shapeFileName, outGeomFactory, Encoding.UTF8);
-                var outDbaseHeader = ShapefileDataWriter.GetHeader(features[0], features.Count, Encoding.UTF8);
-                writer.Header = outDbaseHeader;
-                writer.Write(features);
+                ShapefileIO.Write(shapeFileName, features);
 
                 // Create the projection file
                 using (var streamWriter = new StreamWriter(shapeFilePrjName))
@@ -632,18 +613,12 @@ namespace Cadastral.Bll.ProjectManagement
 
                 var name = "匯出圖資";
                 if (_postData.ShpName != null) name = _postData.ShpName;
-                // Construct the shapefile name. Don't add the .shp extension or the ShapefileDataWriter will 
-                // produce an unwanted shapefile
                 var shapeFileName = Path.Combine(shapeFilePath, name);
                 var shapeFilePrjName = Path.Combine(shapeFilePath, $"{name}.prj");
                 var shapeFileCpgName = Path.Combine(shapeFilePath, $"{name}.cpg");
 
                 // Create the shapefile
-                var outGeomFactory = GeometryFactory.Default;
-                var writer = new ShapefileDataWriter(shapeFileName, outGeomFactory, Encoding.UTF8);
-                var outDbaseHeader = ShapefileDataWriter.GetHeader(features[0], features.Count, Encoding.UTF8);
-                writer.Header = outDbaseHeader;
-                writer.Write(features);
+                ShapefileIO.Write(shapeFileName, features);
 
                 // Create the projection file
                 using (var streamWriter = new StreamWriter(shapeFilePrjName))
@@ -1337,20 +1312,14 @@ namespace Cadastral.Bll.ProjectManagement
                     Directory.CreateDirectory(shapeFilePath);
 
                 var name = "本次" + pfid + "號保安林範圍地籍";
-                // Construct the shapefile name. Don't add the .shp extension or the ShapefileDataWriter will 
-                // produce an unwanted shapefile
                 var shapeFileName = Path.Combine(shapeFilePath, name);
                 var shapeFilePrjName = Path.Combine(shapeFilePath, $"{name}.prj");
                 var shapeFileCpgName = Path.Combine(shapeFilePath, $"{name}.cpg");
 
                 // Create the shapefile
-                var outGeomFactory = GeometryFactory.Default;
-                var writer = new ShapefileDataWriter(shapeFileName, outGeomFactory, Encoding.UTF8);
                 if (features.Count > 0)
                 {
-                    var outDbaseHeader = ShapefileDataWriter.GetHeader(features[0], features.Count, Encoding.UTF8);
-                    writer.Header = outDbaseHeader;
-                    writer.Write(features);
+                    ShapefileIO.Write(shapeFileName, features);
 
                     // Create the projection file
                     using (var streamWriter = new StreamWriter(shapeFilePrjName))
@@ -1488,20 +1457,14 @@ namespace Cadastral.Bll.ProjectManagement
                     Directory.CreateDirectory(shapeFilePath);
 
                 var name = "前次" + pfid + "號保安林範圍地籍";
-                // Construct the shapefile name. Don't add the .shp extension or the ShapefileDataWriter will 
-                // produce an unwanted shapefile
                 var shapeFileName = Path.Combine(shapeFilePath, name);
                 var shapeFilePrjName = Path.Combine(shapeFilePath, $"{name}.prj");
                 var shapeFileCpgName = Path.Combine(shapeFilePath, $"{name}.cpg");
 
                 // Create the shapefile
-                var outGeomFactory = GeometryFactory.Default;
-                var writer = new ShapefileDataWriter(shapeFileName, outGeomFactory, Encoding.UTF8);
                 if (features.Count > 0)
                 {
-                    var outDbaseHeader = ShapefileDataWriter.GetHeader(features[0], features.Count, Encoding.UTF8);
-                    writer.Header = outDbaseHeader;
-                    writer.Write(features);
+                    ShapefileIO.Write(shapeFileName, features);
 
                     // Create the projection file
                     using (var streamWriter = new StreamWriter(shapeFilePrjName))
@@ -1954,18 +1917,12 @@ namespace Cadastral.Bll.ProjectManagement
                     Directory.CreateDirectory(shapeFilePath);
 
                 var name = "前次" + d.pfid + "號保安林";
-                // Construct the shapefile name. Don't add the .shp extension or the ShapefileDataWriter will 
-                // produce an unwanted shapefile
                 var shapeFileName = Path.Combine(shapeFilePath, name);
                 var shapeFilePrjName = Path.Combine(shapeFilePath, $"{name}.prj");
                 var shapeFileCpgName = Path.Combine(shapeFilePath, $"{name}.cpg");
 
                 // Create the shapefile
-                var outGeomFactory = GeometryFactory.Default;
-                var writer = new ShapefileDataWriter(shapeFileName, outGeomFactory, Encoding.UTF8);
-                var outDbaseHeader = ShapefileDataWriter.GetHeader(features[0], features.Count, Encoding.UTF8);
-                writer.Header = outDbaseHeader;
-                writer.Write(features);
+                ShapefileIO.Write(shapeFileName, features);
 
                 // Create the projection file
                 using (var streamWriter = new StreamWriter(shapeFilePrjName))
@@ -2054,18 +2011,12 @@ namespace Cadastral.Bll.ProjectManagement
                     Directory.CreateDirectory(shapeFilePath);
 
                 var name = "本次" + d.pfid + "號保安林";
-                // Construct the shapefile name. Don't add the .shp extension or the ShapefileDataWriter will 
-                // produce an unwanted shapefile
                 var shapeFileName = Path.Combine(shapeFilePath, name);
                 var shapeFilePrjName = Path.Combine(shapeFilePath, $"{name}.prj");
                 var shapeFileCpgName = Path.Combine(shapeFilePath, $"{name}.cpg");
 
                 // Create the shapefile
-                var outGeomFactory = GeometryFactory.Default;
-                var writer = new ShapefileDataWriter(shapeFileName, outGeomFactory, Encoding.UTF8);
-                var outDbaseHeader = ShapefileDataWriter.GetHeader(features[0], features.Count, Encoding.UTF8);
-                writer.Header = outDbaseHeader;
-                writer.Write(features);
+                ShapefileIO.Write(shapeFileName, features);
 
                 // Create the projection file
                 using (var streamWriter = new StreamWriter(shapeFilePrjName))
@@ -2334,11 +2285,7 @@ namespace Cadastral.Bll.ProjectManagement
                         var shapeFileCpgName = Path.Combine(shapeFilePath, $"{name}.cpg");
 
                         Dao.WriteLog("count:" + features.Count + " nowtown:" + nowtown);
-                        var outGeomFactory = GeometryFactory.Default;
-                        var writer = new ShapefileDataWriter(shapeFileName, outGeomFactory, Encoding.UTF8);
-                        var outDbaseHeader = ShapefileDataWriter.GetHeader(features[0], features.Count, Encoding.UTF8);
-                        writer.Header = outDbaseHeader;
-                        writer.Write(features);
+                        ShapefileIO.Write(shapeFileName, features);
                         
                         using (var streamWriter = new StreamWriter(shapeFilePrjName))
                         {

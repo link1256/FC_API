@@ -1,4 +1,5 @@
-﻿using System;
+﻿using Cadastral.Util;
+using System;
 using System.Data;
 using System.Collections.Generic;
 using Microsoft.AspNetCore.Hosting;
@@ -3516,28 +3517,9 @@ namespace Cadastral.Dao.ProjectManagement
                     }
                 }
 
-                // 由 NetTopologySuite 讀取 Shape
-                GeometryFactory factory = new GeometryFactory();
-                ShapefileDataReader shapeFileDataReader = new ShapefileDataReader(filename, factory);
-
-                //Read through all records of the shapefile (geometry and attributes) into a feature collection 
                 ArrayList features = new ArrayList();
-                Int32 nCurrentIdx = 0;
-                while (shapeFileDataReader.Read())
-                {
-                    Feature feature = new Feature();
-                    Geometry geometry = shapeFileDataReader.Geometry;
-
-                    geometry.SRID = nSRID;
-
-                    feature.Geometry = geometry;
-                    features.Add(feature);
-
-                    nCurrentIdx++;
-                }
-                //Close and free up any resources
-                shapeFileDataReader.Close();
-                shapeFileDataReader.Dispose();
+                foreach (var geometry in ShapefileIO.ReadGeometries(filename, nSRID))
+                    features.Add(new Feature { Geometry = geometry });
 
                 // 清空 Source 用以等等暫存目標的資料
                 string tSQL = string.Empty;

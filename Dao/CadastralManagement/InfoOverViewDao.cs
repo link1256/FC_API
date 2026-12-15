@@ -1,4 +1,5 @@
-﻿using GeoAPI.CoordinateSystems;
+﻿using Cadastral.Util;
+using GeoAPI.CoordinateSystems;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Razor.Infrastructure;
@@ -1885,28 +1886,9 @@ namespace Cadastral.Dao.InfoOverView
                     }
                 }
 
-                // 由 NetTopologySuite 讀取 Shape
-                GeometryFactory factory = new GeometryFactory();
-                ShapefileDataReader shapeFileDataReader = new ShapefileDataReader(filename, factory);
-
-                //Read through all records of the shapefile (geometry and attributes) into a feature collection 
                 ArrayList features = new ArrayList();
-                Int32 nCurrentIdx = 0;
-                while (shapeFileDataReader.Read())
-                {
-                    Feature feature = new Feature();
-                    Geometry geometry = shapeFileDataReader.Geometry;
-
-                    geometry.SRID = nSRID;
-
-                    feature.Geometry = geometry;
-                    features.Add(feature);
-
-                    nCurrentIdx++;
-                }
-                //Close and free up any resources
-                shapeFileDataReader.Close();
-                shapeFileDataReader.Dispose();
+                foreach (var geometry in ShapefileIO.ReadGeometries(filename, nSRID))
+                    features.Add(new Feature { Geometry = geometry });
 
                 // 清空 Source 用以等等暫存目標的資料
                 string tSQL = string.Empty;
