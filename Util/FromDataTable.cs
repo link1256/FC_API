@@ -23,13 +23,6 @@ namespace StandardAddress_API.Util
             return nRc;
         }
 
-        /// <summary>
-        /// 如果是 .xls 檔, 請先將資料筆數限制在 65000 筆以下, 以免當掉.
-        /// </summary>
-        /// <param name="data"></param>
-        /// <param name="fileType"></param>
-        /// <param name="sheetName"></param>
-        /// <returns></returns>
         internal static byte[] Export(DataTable data, FileTypeEnum fileType, string sheetName)
         {
             byte[] rc = null;
@@ -51,9 +44,9 @@ namespace StandardAddress_API.Util
                             writer.Flush();
                         }
                     }
-                    else if (fileType == FileTypeEnum.xlsx || fileType == FileTypeEnum.xls)
+                    else if (fileType == FileTypeEnum.xlsx)
                     {
-                        OutputExcel.Write(stream, data, fileType, sheetName);
+                        OutputExcel.Write(stream, data, sheetName);
                     }
                     rc = stream.ToArray();
                 }

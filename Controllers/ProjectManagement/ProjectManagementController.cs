@@ -563,12 +563,7 @@ namespace Cadastral.Controllers.ProjectManagement
             String fileName = $"{fileMain}_{strNow}";
 
             String mimeContent = "text/plain";
-            if (fileType == FileTypeEnum.xls)
-            {
-                mimeContent = "application/vnd.ms-excel";
-                fileName += ".xls";
-            }
-            else if (fileType == FileTypeEnum.xlsx)
+            if (fileType == FileTypeEnum.xlsx)
             {
                 mimeContent = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
                 fileName += ".xlsx";

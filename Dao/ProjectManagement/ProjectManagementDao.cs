@@ -2097,7 +2097,7 @@ namespace Cadastral.Dao.ProjectManagement
             try
             {
                 String filepath = ExportLandFileSave(files, out_path);
-                Filedata d = ReadExcelAsTableNPOI(filepath);
+                Filedata d = ReadExcelAsTable(filepath);
 
                 if (d.filecolerror == true)
                 {
@@ -2516,20 +2516,16 @@ namespace Cadastral.Dao.ProjectManagement
 
             return scode;
         }
-        public Filedata ReadExcelAsTableNPOI(string fileName)
+        public Filedata ReadExcelAsTable(string fileName)
         {
-            using (FileStream fs = new FileStream(fileName, FileMode.Open))
+            using (FileStream fs = File.OpenRead(fileName))
             {
-                var sheet = OutputExcel.ReadOpenXmlRows(fs);
+                var sheet = OutputExcel.ReadImportRows(fs);
                 DataTable table = new DataTable();
-                //由第二列取標題做為欄位名稱
-                object[] headerRow = sheet[1];
-
                 Filedata filedata = new Filedata();
 
-                // 欄位超出限制
-                int DataCellCount = headerRow.Length;
-                if (DataCellCount != 4)
+                // 第二列為標題，應包含四個欄位。
+                if (!sheet.TryGetValue(1, out var headerRow) || headerRow.Length != 4)
                 {
                     filedata.filecolerror = true;
                     filedata.table = table;

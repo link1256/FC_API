@@ -12,7 +12,6 @@ namespace Cadastral.Enums
         Unknowm = 0,
         csv = 1,
         txt = 2,
-        xls = 3,
         xlsx = 4,
         ods = 5
     }
