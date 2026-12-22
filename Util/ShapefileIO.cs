@@ -7,6 +7,7 @@ using System.Linq;
 using System.Text;
 using NetTopologySuite.Features;
 using NetTopologySuite.Geometries;
+using NetTopologySuite.Geometries.Utilities;
 using NetTopologySuite.IO.Esri;
 using NetTopologySuite.IO.Esri.Dbf;
 using NetTopologySuite.IO.Esri.Dbf.Fields;
@@ -45,12 +46,43 @@ namespace Cadastral.Util
             }
         }
 
-        public static Geometry[] ReadGeometries(string path, int srid)
+        public static Geometry[] ReadGeometries(string path, int srid, bool repairInvalidPolygons = false)
         {
-            return Shapefile.ReadAllGeometries(path, new ShapefileReaderOptions
+            var options = new ShapefileReaderOptions
             {
                 Factory = new GeometryFactory(new PrecisionModel(), srid)
-            });
+            };
+
+            try
+            {
+                return Shapefile.ReadAllGeometries(path, options);
+            }
+            catch (ShapefileException ex) when (repairInvalidPolygons)
+            {
+                // 保留讀入的環，避免讀取器的修復模式直接略過無效環。
+                options.GeometryBuilderMode = GeometryBuilderMode.IgnoreInvalidShapes;
+                var geometries = Shapefile.ReadAllGeometries(path, options);
+                if (geometries.Length == 0)
+                    throw new InvalidDataException("SHP 內沒有可修復的多邊形。", ex);
+
+                for (int i = 0; i < geometries.Length; i++)
+                {
+                    var geometry = geometries[i];
+                    if (geometry is not IPolygonal || geometry.IsEmpty)
+                        throw new InvalidDataException($"SHP 讀取順序第 {i + 1} 筆圖徵無法還原成多邊形。", ex);
+
+                    if (geometry.IsValid)
+                        continue;
+
+                    var fixedGeometry = new GeometryFixer(geometry) { KeepCollapsed = true }.GetResult();
+                    if (fixedGeometry is not IPolygonal || fixedGeometry.IsEmpty || !fixedGeometry.IsValid)
+                        throw new InvalidDataException($"SHP 讀取順序第 {i + 1} 筆多邊形修復後仍無法使用。", ex);
+
+                    geometries[i] = fixedGeometry;
+                }
+
+                return geometries;
+            }
         }
 
         public static (int Count, List<string> Names) ReadDbfSummary(string path, Encoding encoding)

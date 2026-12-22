@@ -5,7 +5,6 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
 using System.IO;
-using NPOI.SS.Formula.Functions;
 
 namespace Cadastral.Dao.SyetemManagement
 {

@@ -2,7 +2,6 @@
 using System.Data;
 using System.IO;
 using System.Text;
-using GeoAPI.CoordinateSystems;
 using NetTopologySuite.Features;
 using NetTopologySuite.Geometries;
 using NetTopologySuite.IO;

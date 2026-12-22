@@ -2,7 +2,6 @@
 using Cadastral.Dao.ProjectManagement;
 using Cadastral.Enums;
 using Cadastral.Util;
-using GeoAPI.Geometries;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Data.SqlClient;
@@ -11,8 +10,6 @@ using NetTopologySuite.Features;
 using NetTopologySuite.Geometries;
 using NetTopologySuite.IO;
 using NetTopologySuite.IO.KML;
-using NPOI.OpenXmlFormats.Vml;
-using Org.BouncyCastle.Bcpg.Sig;
 using StandardAddress_API.Util;
 using System;
 using System.Collections.Generic;
@@ -150,7 +147,6 @@ namespace Cadastral.Bll.ProjectManagement
 
                     Geometry geometry = wktReader.Read(r.Wkt);
                     geometry = CoordinateTransform.ProjectGeomtryTo3826(geometry);
-                    IPolygon geomPolygon = geometry as IPolygon;
 
                     var attributesTable = ScopeShpAttributes.Forest(r.Wkng, r.Cmpt, r.Dist, r.WeildName,
                         r.DistName, r.Area_ha, r.Edition, r.Sid);
@@ -232,7 +228,6 @@ namespace Cadastral.Bll.ProjectManagement
 
                     Geometry geometry = wktReader.Read(r.Wkt);
                     geometry = CoordinateTransform.ProjectGeomtryTo3826(geometry);
-                    IPolygon geomPolygon = geometry as IPolygon;
 
                     var attributesTable = ScopeShpAttributes.Protection(r.Year, r.Pfid, r.PfName, r.Dist,
                         r.DistName, r.Area_ha, r.Edition, r.Sid);
@@ -309,7 +304,6 @@ namespace Cadastral.Bll.ProjectManagement
 
                     Geometry geometry = wktReader.Read(r.wkt);
                     geometry = CoordinateTransform.ProjectGeomtryTo3826(geometry);
-                    IPolygon geomPolygon = geometry as IPolygon;
 
                     var attributesTable = ScopeShpAttributes.Other(r.manager, r.name, r.sub_name, r.note,
                         r.area_ha, r.edtion, r.announce, r.typename, r.sid);
@@ -571,7 +565,6 @@ namespace Cadastral.Bll.ProjectManagement
                 {
                     var geometry = wktReader.Read(r.Wkt);
                     Geometry geom97 = CoordinateTransform.ProjectGeomtryTo3826(geometry);
-                    IPolygon geomPolygon = geometry as IPolygon;
 
                     var attributesTable = CadastralShpAttributes.Create(new InfoOverViewModel.ExportShpItem
                     {

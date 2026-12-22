@@ -1,5 +1,4 @@
-﻿using GeoAPI.CoordinateSystems.Transformations;
-using NetTopologySuite.Geometries;
+﻿using NetTopologySuite.Geometries;
 using ProjNet.CoordinateSystems;
 using ProjNet.CoordinateSystems.Transformations;
 using System;
@@ -106,11 +105,11 @@ namespace TestShapeFile
                 double x = seq.GetX(i);
                 double y = seq.GetY(i);
                 double z = seq.GetZ(i);
-                double[] xyz = { x, y, z };
-                double[] ret = _mathTransform.MathTransform.Transform(xyz);
-                seq.SetX(i, ret[0]);
-                seq.SetY(i, ret[1]);
-                seq.SetZ(i, ret[2]);
+                _mathTransform.MathTransform.Transform(ref x, ref y, ref z);
+                seq.SetX(i, x);
+                seq.SetY(i, y);
+                if (seq.HasZ)
+                    seq.SetZ(i, z);
             }
         }
     }

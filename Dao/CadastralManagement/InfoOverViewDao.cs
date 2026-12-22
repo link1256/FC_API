@@ -1,5 +1,6 @@
 ﻿using Cadastral.Util;
-using GeoAPI.CoordinateSystems;
+using ExcelDataReader;
+using ExcelNumberFormat;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Razor.Infrastructure;
@@ -7,10 +8,6 @@ using Microsoft.Data.SqlClient;
 using NetTopologySuite.Features;
 using NetTopologySuite.Geometries;
 using NetTopologySuite.IO;
-using NPOI.OpenXmlFormats.Vml;
-using NPOI.POIFS.Storage;
-using NPOI.SS.Formula.Functions;
-using NPOI.SS.UserModel;
 using ProjNet.CoordinateSystems;
 using System;
 using System.Collections;
@@ -362,29 +359,23 @@ namespace Cadastral.Dao.InfoOverView
             try
             {
                 using var stream = files[0].OpenReadStream();
-                using var workbook = WorkbookFactory.Create(stream);
-                var sheet = workbook.GetSheetAt(0);
-                var formatter = new DataFormatter(System.Globalization.CultureInfo.InvariantCulture)
-                {
-                    UseCachedValuesForFormulaCells = true
-                };
-
-                var header = sheet.GetRow(0);
-                if (header == null || Enumerable.Range(0, 4).Any(column => ReadBatchCell(formatter, header, column).Length == 0) ||
-                    header.Cells.Any(cell => cell.ColumnIndex >= 4 && formatter.FormatCellValue(cell).Trim().Length > 0))
+                Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+                using var sheet = ExcelReaderFactory.CreateReader(stream);
+                if (!sheet.Read() || sheet.FieldCount < 4 ||
+                    Enumerable.Range(0, 4).Any(column => ReadBatchCell(sheet, column).Length == 0) ||
+                    Enumerable.Range(4, sheet.FieldCount - 4).Any(column => ReadBatchCell(sheet, column).Length > 0))
                     throw new InvalidDataException("清單第一列須依序包含縣市、鄉鎮、地段、地號四個欄位。");
 
-                for (int index = 1; index <= sheet.LastRowNum; index++)
+                int excelRow = 1;
+                while (sheet.Read())
                 {
-                    var row = sheet.GetRow(index);
-                    if (row == null) continue;
-
-                    var values = Enumerable.Range(0, 4).Select(column => ReadBatchCell(formatter, row, column)).ToArray();
+                    excelRow++;
+                    var values = Enumerable.Range(0, 4).Select(column => ReadBatchCell(sheet, column)).ToArray();
                     if (values.All(string.IsNullOrWhiteSpace)) continue;
 
                     rows.Add(new BatchImportRow
                     {
-                        ExcelRow = index + 1,
+                        ExcelRow = excelRow,
                         CountyName = values[0],
                         TownName = values[1],
                         LandName = values[2],
@@ -403,10 +394,21 @@ namespace Cadastral.Dao.InfoOverView
             return rows;
         }
 
-        private static string ReadBatchCell(DataFormatter formatter, IRow row, int column)
+        private static string ReadBatchCell(IExcelDataReader sheet, int column)
         {
-            var cell = row.GetCell(column);
-            return cell == null ? "" : formatter.FormatCellValue(cell).Trim();
+            var value = sheet.GetValue(column);
+            var culture = System.Globalization.CultureInfo.InvariantCulture;
+            if (value == null)
+                return "";
+            if (value is bool flag)
+                return flag ? "TRUE" : "FALSE";
+            if (value is string text)
+                return text.Trim();
+
+            string format = sheet.GetNumberFormatString(column);
+            return (string.IsNullOrEmpty(format)
+                ? Convert.ToString(value, culture)
+                : new NumberFormat(format).Format(value, culture)).Trim();
         }
 
         private static string MatchBatchRow(SqlConnection connection, BatchImportRow row, List<BatchCode> counties,
@@ -1855,7 +1857,7 @@ namespace Cadastral.Dao.InfoOverView
                 {
                     String strT = File.ReadAllText(prjFilename);
                     var csFact = new CoordinateSystemFactory();
-                    ICoordinateSystem crs = csFact.CreateFromWkt(strT);
+                    CoordinateSystem crs = csFact.CreateFromWkt(strT);
                     if (crs.Authority != null && crs.Authority.Equals("EPSG", StringComparison.OrdinalIgnoreCase))
                     {
                         nSRID = System.Convert.ToInt32(crs.AuthorityCode);
@@ -1887,7 +1889,7 @@ namespace Cadastral.Dao.InfoOverView
                 }
 
                 ArrayList features = new ArrayList();
-                foreach (var geometry in ShapefileIO.ReadGeometries(filename, nSRID))
+                foreach (var geometry in ShapefileIO.ReadGeometries(filename, nSRID, repairInvalidPolygons: true))
                     features.Add(new Feature { Geometry = geometry });
 
                 // 清空 Source 用以等等暫存目標的資料
@@ -1926,7 +1928,6 @@ namespace Cadastral.Dao.InfoOverView
                     Dictionary<String, Object> param = new Dictionary<String, Object>();
 
                     Geometry wgs84 = CoordinateTransform.ProjectGeometryToWGS84(feature.Geometry);
-                    String strWKT = feature.Geometry.AsText(); // 由 AsText() 方法得到 WKT 字串
                     String strWGS84 = wgs84.AsText(); // 由 AsText() 方法得到 WKT 字串
 
                     param.Add("@sid", _postData.sid);
@@ -1938,7 +1939,10 @@ namespace Cadastral.Dao.InfoOverView
                     param.Add("@YMIN84", wgs84.EnvelopeInternal.MinY);
                     param.Add("@YMAX84", wgs84.EnvelopeInternal.MaxY);
 
-                    Geometry geometry97 = CoordinateTransform.ProjectGeomtryTo3826(wgs84);
+                    // 原始圖形已是 EPSG:3826 時，保留座標以避免來回投影造成邊界偏移。
+                    Geometry geometry97 = feature.Geometry.SRID == (int)CoordinateTransform.EnumEPSG.EPSG3826
+                        ? feature.Geometry
+                        : CoordinateTransform.ProjectGeomtryTo3826(wgs84);
                     String str97 = geometry97.AsText(); // 由 AsText() 方法得到 WKT 字串
                     param.Add("@SHAPE97", str97.Replace("Z", ""));
 
@@ -1979,9 +1983,20 @@ namespace Cadastral.Dao.InfoOverView
 
             try
             {
+                double ratio = _postData.checkratio != null
+                    ? Convert.ToDouble(_postData.checkratio) / 100
+                    : 0.011;
+                bool requireFullCoverage = ratio == 1.0;
+                string ratioExpression = requireFullCoverage
+                    ? "CAST(1 AS float)"
+                    : "T.SHAPE97.STBuffer(0.0000000001).STIntersection(S.SHAPE97).STArea() / T.SHAPE97.STArea()";
+                string spatialPredicate = requireFullCoverage
+                    ? "T.SHAPE97.STWithin(S.SHAPE97) = 1"
+                    : "T.SHAPE97.STIntersects(S.SHAPE97) = 1";
+
                 String strSQL = $@"
                     SELECT T.FC_ID as targetid, S.FC_ID as sourceid,
-                    T.SHAPE97.STBuffer(0.0000000001).STIntersection(S.SHAPE97).STArea() / T.SHAPE97.STArea() as RATIO 
+                    {ratioExpression} as RATIO
                     FROM [FC_GEO_DATA] T, 
                     (
                       SELECT * FROM [RatioSource]
@@ -1994,23 +2009,14 @@ namespace Cadastral.Dao.InfoOverView
                        OR T.YMIN97 > S.YMAX97
                        OR T.YMAX97 < S.YMIN97
                        )
-                    -- 兩者有相交
-                    AND T.SHAPE97.STIntersects(S.SHAPE97) = 1
+                    AND {spatialPredicate}
                 ";
-
-                List<Dictionary<String, Object>> sp = new List<Dictionary<String, Object>>();
 
                 //取得交集
                 DataTable dt = baseDao.getDataTable(strSQL);
                 nowTime = System.DateTime.Now;
                 TimeSpan tss = nowTime.Subtract(startTime);
                 baseDao.WriteLog("取得交集" + tss.TotalSeconds + "秒");
-
-                // 過濾並寫入FC_COMPARE_LIST
-                // 使用者輸入的比例，預設為0.011
-                double ratio = 0.011;
-                if (_postData.checkratio != null)
-                    ratio = Convert.ToDouble(_postData.checkratio) / 100;
 
                 List<DataRow> drs = new List<DataRow>();
                 RatioFilter(dt, drs, ratio);

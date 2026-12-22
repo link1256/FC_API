@@ -1,4 +1,5 @@
-﻿using Cadastral.Util;
+﻿using StandardAddress_API.Util;
+using Cadastral.Util;
 using System;
 using System.Data;
 using System.Collections.Generic;
@@ -11,17 +12,11 @@ using NetTopologySuite.Features;
 using NetTopologySuite.Geometries;
 using NetTopologySuite.IO;
 using NetTopologySuite.IO.KML;
-using GeoAPI.Geometries;
 using TestShapeFile;
 using ProjNet.CoordinateSystems;
-using GeoAPI.CoordinateSystems;
 using System.Collections;
-using NPOI.OpenXmlFormats.Vml;
 using static Cadastral.Dao.ChangeEvent.ChangeEventDao;
-using NPOI.SS.UserModel;
-using NPOI.XSSF.UserModel;
 using System.Text.RegularExpressions;
-using Org.BouncyCastle.Bcpg.Sig;
 using System.Linq;
 
 namespace Cadastral.Dao.ProjectManagement
@@ -2525,16 +2520,15 @@ namespace Cadastral.Dao.ProjectManagement
         {
             using (FileStream fs = new FileStream(fileName, FileMode.Open))
             {
-                XSSFWorkbook wb = new XSSFWorkbook(fs);
-                ISheet sheet = wb.GetSheetAt(0);
+                var sheet = OutputExcel.ReadOpenXmlRows(fs);
                 DataTable table = new DataTable();
                 //由第二列取標題做為欄位名稱
-                IRow headerRow = sheet.GetRow(1);
+                object[] headerRow = sheet[1];
 
                 Filedata filedata = new Filedata();
 
                 // 欄位超出限制
-                int DataCellCount = headerRow.LastCellNum;
+                int DataCellCount = headerRow.Length;
                 if (DataCellCount != 4)
                 {
                     filedata.filecolerror = true;
@@ -2551,31 +2545,19 @@ namespace Cadastral.Dao.ProjectManagement
                 table.Columns.Add(new DataColumn("NeedInsert"));
 
                 // 略過第零列(標題列)，一直處理至最後一列
-                int errorline = -1;
-                for (int i = (sheet.FirstRowNum + 1); i <= sheet.LastRowNum; i++)
+                int lastRow = System.Linq.Enumerable.Last(sheet.Keys);
+                for (int i = (System.Linq.Enumerable.First(sheet.Keys) + 1); i <= lastRow; i++)
                 {
-                    IRow row = sheet.GetRow(i);
-                    if (row == null)
+                    if (!sheet.TryGetValue(i, out var row))
                     {
-                        errorline = i;
                         break;
                     }
                     DataRow dataRow = table.NewRow();
                     // 依先前取得的欄位數逐一設定欄位內容
-                    for (int j = row.FirstCellNum; j < cellCount; j++)
+                    for (int j = 0; j < Math.Min(row.Length, cellCount); j++)
                     {
-                        if (j == -1)
-                        {
-                            break;
-                        }
-                        else if (row.GetCell(j) != null)
-                        {
-                            row.GetCell(j).SetCellType(CellType.String);
-                            //如要針對不同型別做個別處理，可善用.CellType判斷型別
-                            //再用.StringCellValue, .DateCellValue, .NumericCellValue...取值
-                            //此處只簡單轉成字串
-                            dataRow[j] = row.GetCell(j).StringCellValue;
-                        }
+                        if (row[j] != null)
+                            dataRow[j] = Convert.ToString(row[j], System.Globalization.CultureInfo.InvariantCulture);
                     }
 
                     if (dataRow[0].ToString() == "" || dataRow[1].ToString() == "" || dataRow[2].ToString() == "" || dataRow[3].ToString() == "")
@@ -3486,7 +3468,7 @@ namespace Cadastral.Dao.ProjectManagement
                 {
                     String strT = File.ReadAllText(prjFilename);
                     var csFact = new CoordinateSystemFactory();
-                    ICoordinateSystem crs = csFact.CreateFromWkt(strT);
+                    CoordinateSystem crs = csFact.CreateFromWkt(strT);
                     if (crs.Authority != null && crs.Authority.Equals("EPSG", StringComparison.OrdinalIgnoreCase))
                     {
                         nSRID = System.Convert.ToInt32(crs.AuthorityCode);

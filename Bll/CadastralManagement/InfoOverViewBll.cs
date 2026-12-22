@@ -2,7 +2,6 @@
 using Cadastral.Dao.InfoOverView;
 using Cadastral.Enums;
 using Cadastral.Util;
-using GeoAPI.Geometries;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -258,7 +257,6 @@ namespace Cadastral.Bll.InfoOverView
                 foreach (InfoOverViewModel.AssociateOption r in md)
                 {
                     var geometry = wktReader.Read(r.Wkt);
-                    IPolygon geomPolygon = geometry as IPolygon;
 
                     var attributesTable = CadastralShpAttributes.Create(new ExportShpItem
                     {

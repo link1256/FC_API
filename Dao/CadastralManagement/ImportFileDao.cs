@@ -1,7 +1,5 @@
 using Cadastral.Util;
 using ForestCadastralRatio;
-using GeoAPI.CoordinateSystems;
-using GeoAPI.Geometries;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Data.SqlClient;
@@ -59,7 +57,7 @@ namespace Cadastral.Dao.ImportFile
                 {
                     String strT = File.ReadAllText(prjFilename);
                     var csFact = new CoordinateSystemFactory();
-                    ICoordinateSystem crs = csFact.CreateFromWkt(strT);
+                    CoordinateSystem crs = csFact.CreateFromWkt(strT);
                     if (crs.Authority != null && crs.Authority.Equals("EPSG", StringComparison.OrdinalIgnoreCase))
                     {
                         nSRID = System.Convert.ToInt32(crs.AuthorityCode);
@@ -278,7 +276,7 @@ namespace Cadastral.Dao.ImportFile
                 {
                     String strT = File.ReadAllText(prjFilename);
                     var csFact = new CoordinateSystemFactory();
-                    ICoordinateSystem crs = csFact.CreateFromWkt(strT);
+                    CoordinateSystem crs = csFact.CreateFromWkt(strT);
                     if (crs.Authority != null && crs.Authority.Equals("EPSG", StringComparison.OrdinalIgnoreCase))
                     {
                         nSRID = System.Convert.ToInt32(crs.AuthorityCode);
@@ -497,7 +495,7 @@ namespace Cadastral.Dao.ImportFile
                 {
                     String strT = File.ReadAllText(prjFilename);
                     var csFact = new CoordinateSystemFactory();
-                    ICoordinateSystem crs = csFact.CreateFromWkt(strT);
+                    CoordinateSystem crs = csFact.CreateFromWkt(strT);
                     if (crs.Authority != null && crs.Authority.Equals("EPSG", StringComparison.OrdinalIgnoreCase))
                     {
                         nSRID = System.Convert.ToInt32(crs.AuthorityCode);
@@ -655,7 +653,7 @@ namespace Cadastral.Dao.ImportFile
                 {
                     String strT = File.ReadAllText(prjFilename);
                     var csFact = new CoordinateSystemFactory();
-                    ICoordinateSystem crs = csFact.CreateFromWkt(strT);
+                    CoordinateSystem crs = csFact.CreateFromWkt(strT);
                     if (crs.Authority != null && crs.Authority.Equals("EPSG", StringComparison.OrdinalIgnoreCase))
                     {
                         nSRID = System.Convert.ToInt32(crs.AuthorityCode);
@@ -797,7 +795,7 @@ namespace Cadastral.Dao.ImportFile
                 {
                     String strT = File.ReadAllText(prjFilename);
                     var csFact = new CoordinateSystemFactory();
-                    ICoordinateSystem crs = csFact.CreateFromWkt(strT);
+                    CoordinateSystem crs = csFact.CreateFromWkt(strT);
                     if (crs.Authority != null && crs.Authority.Equals("EPSG", StringComparison.OrdinalIgnoreCase))
                     {
                         nSRID = System.Convert.ToInt32(crs.AuthorityCode);
@@ -1041,7 +1039,7 @@ namespace Cadastral.Dao.ImportFile
                 {
                     String strT = File.ReadAllText(prjFilename);
                     var csFact = new CoordinateSystemFactory();
-                    ICoordinateSystem crs = csFact.CreateFromWkt(strT);
+                    CoordinateSystem crs = csFact.CreateFromWkt(strT);
                     if (crs.Authority != null && crs.Authority.Equals("EPSG", StringComparison.OrdinalIgnoreCase))
                     {
                         nSRID = System.Convert.ToInt32(crs.AuthorityCode);
@@ -1207,7 +1205,7 @@ namespace Cadastral.Dao.ImportFile
                 {
                     String strT = File.ReadAllText(prjFilename);
                     var csFact = new CoordinateSystemFactory();
-                    ICoordinateSystem crs = csFact.CreateFromWkt(strT);
+                    CoordinateSystem crs = csFact.CreateFromWkt(strT);
                     if (crs.Authority != null && crs.Authority.Equals("EPSG", StringComparison.OrdinalIgnoreCase))
                     {
                         nSRID = System.Convert.ToInt32(crs.AuthorityCode);
@@ -1339,7 +1337,7 @@ namespace Cadastral.Dao.ImportFile
                 {
                     String strT = File.ReadAllText(prjFilename);
                     var csFact = new CoordinateSystemFactory();
-                    ICoordinateSystem crs = csFact.CreateFromWkt(strT);
+                    CoordinateSystem crs = csFact.CreateFromWkt(strT);
                     if (crs.Authority != null && crs.Authority.Equals("EPSG", StringComparison.OrdinalIgnoreCase))
                     {
                         nSRID = System.Convert.ToInt32(crs.AuthorityCode);
@@ -1599,7 +1597,7 @@ namespace Cadastral.Dao.ImportFile
                 {
                     String strT = File.ReadAllText(prjFilename);
                     var csFact = new CoordinateSystemFactory();
-                    ICoordinateSystem crs = csFact.CreateFromWkt(strT);
+                    CoordinateSystem crs = csFact.CreateFromWkt(strT);
                     if (crs.Authority != null && crs.Authority.Equals("EPSG", StringComparison.OrdinalIgnoreCase))
                     {
                         nSRID = System.Convert.ToInt32(crs.AuthorityCode);
@@ -2992,7 +2990,6 @@ WHERE  [LAND_CODE] NOT IN (
                 foreach (DataRow r in dt.Rows)
                 {
                     var geometry = wktReader.Read(r["WKT"].ToString());
-                    IPolygon geomPolygon = geometry as IPolygon;
 
                     var attributesTable = new AttributesTable();
                     attributesTable.Add("SID", r["SID"].ToString());
@@ -3066,7 +3063,6 @@ WHERE  [LAND_CODE] NOT IN (
                 foreach (DataRow r in dt.Rows)
                 {
                     var geometry = wktReader.Read(r["WKT"].ToString());
-                    IPolygon geomPolygon = geometry as IPolygon;
 
                     var attributesTable = new AttributesTable();
                     attributesTable.Add("SID", r["SID"].ToString());
@@ -3143,7 +3139,6 @@ WHERE  [LAND_CODE] NOT IN (
                 foreach (DataRow r in dt.Rows)
                 {
                     var geometry = wktReader.Read(r["WKT"].ToString());
-                    IPolygon geomPolygon = geometry as IPolygon;
 
                     var attributesTable = new AttributesTable();
                     attributesTable.Add("SID", r["SID"].ToString());
@@ -3222,7 +3217,6 @@ WHERE  [LAND_CODE] NOT IN (
                 foreach (DataRow r in dt.Rows)
                 {
                     var geometry = wktReader.Read(r["WKT"].ToString());
-                    IPolygon geomPolygon = geometry as IPolygon;
 
                     var attributesTable = new AttributesTable();
                     attributesTable.Add("SID", r["SID"].ToString());
@@ -3360,7 +3354,7 @@ WHERE  [LAND_CODE] NOT IN (
                 {
                     String strT = File.ReadAllText(prjFilename);
                     var csFact = new CoordinateSystemFactory();
-                    ICoordinateSystem crs = csFact.CreateFromWkt(strT);
+                    CoordinateSystem crs = csFact.CreateFromWkt(strT);
                     if (crs.Authority != null && crs.Authority.Equals("EPSG", StringComparison.OrdinalIgnoreCase))
                     {
                         nSRID = System.Convert.ToInt32(crs.AuthorityCode);
@@ -3509,7 +3503,7 @@ WHERE  [LAND_CODE] NOT IN (
                 {
                     String strT = File.ReadAllText(prjFilename);
                     var csFact = new CoordinateSystemFactory();
-                    ICoordinateSystem crs = csFact.CreateFromWkt(strT);
+                    CoordinateSystem crs = csFact.CreateFromWkt(strT);
                     if (crs.Authority != null && crs.Authority.Equals("EPSG", StringComparison.OrdinalIgnoreCase))
                     {
                         nSRID = System.Convert.ToInt32(crs.AuthorityCode);
@@ -4076,7 +4070,7 @@ WHERE  [LAND_CODE] NOT IN (
                 {
                     String strT = File.ReadAllText(prjFilename);
                     var csFact = new CoordinateSystemFactory();
-                    ICoordinateSystem crs = csFact.CreateFromWkt(strT);
+                    CoordinateSystem crs = csFact.CreateFromWkt(strT);
                     if (crs.Authority != null && crs.Authority.Equals("EPSG", StringComparison.OrdinalIgnoreCase))
                     {
                         nSRID = System.Convert.ToInt32(crs.AuthorityCode);

@@ -1,7 +1,4 @@
 ﻿using Cadastral.Enums;
-using NPOI.HSSF.UserModel;
-using NPOI.SS.UserModel;
-using NPOI.XSSF.UserModel;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -56,20 +53,7 @@ namespace StandardAddress_API.Util
                     }
                     else if (fileType == FileTypeEnum.xlsx || fileType == FileTypeEnum.xls)
                     {
-                        IWorkbook workbook = null;
-                        if (fileType == FileTypeEnum.xlsx)
-                        {
-                            workbook = new XSSFWorkbook();
-                        }
-                        else
-                        {
-                            workbook = new HSSFWorkbook();
-                        }
-                        OutputExcel.CreateNewSheet(workbook, data, null, sheetName);
-
-                        workbook.Write(stream);
-                        stream.Flush();
-                        workbook = null;
+                        OutputExcel.Write(stream, data, fileType, sheetName);
                     }
                     rc = stream.ToArray();
                 }

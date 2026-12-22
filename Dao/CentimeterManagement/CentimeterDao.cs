@@ -10,10 +10,7 @@ using NetTopologySuite.Features;
 using NetTopologySuite.Geometries;
 using NetTopologySuite.IO;
 using NetTopologySuite.IO.KML;
-using GeoAPI.Geometries;
 using TestShapeFile;
-using NPOI.XSSF.UserModel;
-using NPOI.SS.UserModel;
 using System.Text;
 using ForestCadastralRatio;
 

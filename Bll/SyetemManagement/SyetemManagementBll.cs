@@ -2,7 +2,6 @@
 using System.Collections.Generic;
 using Cadastral.Dao.SyetemManagement;
 using Microsoft.AspNetCore.Hosting;
-using GeoAPI.Geometries;
 using NetTopologySuite.Features;
 using NetTopologySuite.Geometries;
 using NetTopologySuite.IO;

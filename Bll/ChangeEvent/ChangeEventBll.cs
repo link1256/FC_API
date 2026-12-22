@@ -3,7 +3,6 @@ using System;
 using System.Collections.Generic;
 using Cadastral.Dao.ChangeEvent;
 using Microsoft.AspNetCore.Hosting;
-using GeoAPI.Geometries;
 using NetTopologySuite.Features;
 using NetTopologySuite.Geometries;
 using NetTopologySuite.IO;
@@ -317,8 +316,6 @@ namespace Cadastral.Bll.ChangeEvent
                 wktReader.IsOldNtsCoordinateSyntaxAllowed = false; // WKT Read要設定這個 告訴程式這個WKT不包含Z值
 
                 var geometry = wktReader.Read(_postData.wkt);
-
-                IPolygon geomPolygon = geometry as IPolygon;
 
                 var attributesTable = new AttributesTable();
                 attributesTable.Add("Foo", "Bar");
@@ -908,7 +905,6 @@ namespace Cadastral.Bll.ChangeEvent
                     if (tidx == -1) continue; // 沒有GEOM跳過
 
                     var geometry = wktReader.Read(maps[tidx].Wkt);
-                    IPolygon geomPolygon = geometry as IPolygon;
 
                     var attributesTable = new AttributesTable();
 
